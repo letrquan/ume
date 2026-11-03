@@ -145,6 +145,23 @@ Developed on CachyOS with these versions:
 The icon theme is set to `ZorinGrey-Dark` at the top of `shell.qml`, `lock.qml` and
 `lock-preview.qml`. Change it to one you have.
 
+### What it costs
+
+The whole desktop (bar, dock, island, panels, notifications, wallpaper, desktop widgets) is one
+`qs` process. Measured on the laptop it's built on (AMD Ryzen AI 5 430, 16 GB, one 1920×1200
+screen at scale 1.25), with everything turned on:
+
+| | |
+|---|---|
+| Memory, 10 minutes after start | about 245 MB PSS (340 MB RSS) |
+| Memory, after 2½ days running | about 280 MB RSS |
+| CPU while idle, music stopped | about 0.3 % of one core |
+| A panel opening (key press → animation starts) | about 110–140 ms |
+
+My own build also has a news reader that isn't published here, so ume should be a little
+lighter. The lock screen and the login screen are separate processes that only run while
+they're shown.
+
 ## Install
 
 ```sh
