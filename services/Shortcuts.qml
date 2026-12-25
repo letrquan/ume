@@ -9,12 +9,14 @@ import "binds.js" as Binds
 // -> "Super+X" (binds.js shortcuts()). Read from mango's config, its
 // source= files too, when a tip first shows (refresh()), and again on a
 // later tip a minute or more after: binds change while you tweak mango.
+// `text` is what was read, for Settings › Startup apps (its exec_once lines).
 //
 // MINE_BINDS_CONFIG (tests): another mango config.conf to read.
 Singleton {
     id: root
 
     property var map: ({})
+    property string text: ""
     property real readAt: 0
 
     readonly property string configPath: Quickshell.env("MINE_BINDS_CONFIG")
@@ -28,7 +30,13 @@ Singleton {
         const now = Date.now();
         if (reader.running || now - readAt < 60000)
             return;
-        readAt = now;
+        load();
+    }
+    // Now (the Startup apps page shows).
+    function load() {
+        if (reader.running)
+            return;
+        readAt = Date.now();
         reader.running = true;
     }
 
@@ -36,7 +44,10 @@ Singleton {
         id: reader
         command: ["sh", Quickshell.shellDir + "/scripts/mango-binds.sh", root.configPath]
         stdout: StdioCollector {
-            onStreamFinished: root.map = Binds.shortcuts(text)
+            onStreamFinished: {
+                root.text = text;
+                root.map = Binds.shortcuts(text);
+            }
         }
     }
 }

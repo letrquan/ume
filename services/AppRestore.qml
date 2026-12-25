@@ -466,22 +466,17 @@ Singleton {
 
     // ---- Apps that start by themselves -------------------------------------------------
     // mango's exec_once (and exec) lines, and each ~/.config/autostart entry
-    // that isn't hidden: its name, then its Exec line. Each line gives the
-    // programs it starts, or only the app id it names (foot --app-id=dropdown
-    // is a dropdown, not every foot window).
+    // that starts here (scripts/autostart.sh): its name, then its Exec line.
+    // Each line gives the programs it starts, or only the app id it names
+    // (foot --app-id=dropdown is a dropdown, not every foot window).
     readonly property string autostartScript: [
         'for f in "$1"/*.conf; do [ -f "$f" ] && sed -n "s/^[[:space:]]*exec\\(_once\\)\\{0,1\\}[[:space:]]*=[[:space:]]*//p" "$f"; done',
-        'for f in "$2"/*.desktop; do',
-        '    [ -f "$f" ] || continue',
-        '    grep -qi "^Hidden[[:space:]]*=[[:space:]]*true" "$f" && continue',
-        '    n=${f##*/}; echo "${n%.desktop}"',
-        '    sed -n "s/^Exec[[:space:]]*=[[:space:]]*//p" "$f" | head -n 1',
-        'done'
+        'sh "$2" list | awk -F "\\t" \'$2 == "on" { sub(/\\.desktop$/, "", $1); print $1; print $6 }\''
     ].join("\n")
 
     Process {
         id: autostart
-        command: ["sh", "-c", root.autostartScript, "sh", root.configDir + "/mango", root.configDir + "/autostart"]
+        command: ["sh", "-c", root.autostartScript, "sh", root.configDir + "/mango", Autostart.script]
         stdout: StdioCollector {
             onStreamFinished: {
                 const names = new Set();

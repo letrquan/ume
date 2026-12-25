@@ -120,6 +120,8 @@ whole walkthrough as one video, older than the clips (2 min, 1920×1200 MP4, 37 
   only to their own usage endpoints (api.anthropic.com, chatgpt.com); without them it stays empty
 - **Settings window** (Super+,) where every knob in `common/Style.qml` can be changed, including the
   look: liquid or flat glass, expressive shapes or plain circles, filled or calm control tiles
+- **Startup apps** (in Settings): a switch for each app in `~/.config/autostart`, a list to add one,
+  and what mango's config starts. mango doesn't run that folder by itself; the shell's script does
 - **Tablet mode**: on-screen keyboard, auto-rotate
 - **Cheat sheet** of every shortcut (Super+/)
 
@@ -155,7 +157,13 @@ touch ~/.config/mango/noctalia-colors.conf   # the shell fills it with wallpaper
 
 Then add `source=./shell-mine.conf` to `~/.config/mango/config.conf`, log out and log back in.
 That file starts the shell (`mine start`, which restarts it if it crashes), starts the backup lock
-(`scripts/lock-guard.sh`) and binds the keys.
+(`scripts/lock-guard.sh`) and the apps in `~/.config/autostart` (`scripts/autostart.sh run`), and
+binds the keys.
+
+Updating an older copy: add
+`exec_once=~/.config/quickshell/mine/scripts/autostart.sh run` to your `shell-mine.conf`, or copy the
+new one over it. Apps that never started under mango before will start from then on; turn off the
+ones you don't want in Settings → Startup apps first.
 
 To try it without mango's keybinds, run `qs -c mine`.
 

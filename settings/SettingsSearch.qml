@@ -11,7 +11,8 @@ import Quickshell
 //
 // A row is known by a ref: "<section id>/<knob name>", or for a row without
 // a knob "<section id>/<group title>/<key or label>". It stays the same when
-// rows are added around it.
+// rows are added around it. A row with `launcher: false` is found here, not
+// in the launcher (each startup app: the launcher has the app itself).
 //
 // Used by the Settings window's search field and by the launcher (typing
 // "dock" there shows Settings › Dock › … rows too).
@@ -198,6 +199,8 @@ Singleton {
                        value: { section: s.id, ref: "" }, score: 100 * sum / words.length + 30 });
         }
         for (const e of index) {
+            if (e.row.launcher === false)
+                continue;
             // "Wallpaper" in Wallpaper: the section's own result says it.
             if (sectionsShown[e.section] === e.f.label)
                 continue;
