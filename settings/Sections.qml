@@ -82,6 +82,15 @@ Singleton {
         };
     }
 
+    // Apps open last time (services/AppRestore.qml), on the Startup apps page.
+    function restoreRows() {
+        return [
+            { name: "restoreApps", kind: "bool", label: "Reopen your apps", desc: "The ones open when you logged out or shut down, each on its workspace" },
+            { name: "restoreAppsExclude", kind: "text", label: "Never reopen", desc: "App ids, with commas", placeholder: "foot, …", commit: t => root.setList("restoreAppsExclude", t) },
+            { kind: "info", label: "Next login", text: () => Style.restoreApps ? AppRestore.summary : "Off" }
+        ];
+    }
+
     // "0.3.2", for About.
     property string quickshell: ""
     Process {
@@ -448,11 +457,6 @@ Singleton {
                     { name: "switcherCell", kind: "number", label: "Space per window", desc: "", from: 60, to: 120, step: 2, format: root.px },
                     { name: "switcherRadius", kind: "number", label: "Corners", desc: "", from: 12, to: 40, step: 1, format: root.px }
                 ] },
-                { title: "Apps at login", rows: [
-                    { name: "restoreApps", kind: "bool", label: "Reopen your apps", desc: "The ones open when you logged out or shut down, each on its workspace" },
-                    { name: "restoreAppsExclude", kind: "text", label: "Never reopen", desc: "App ids, with commas", placeholder: "foot, …", commit: t => root.setList("restoreAppsExclude", t) },
-                    { kind: "info", label: "Next login", text: () => Style.restoreApps ? AppRestore.summary : "Off" }
-                ] },
                 { title: "Overview", rows: [
                     { kind: "action", label: "Every window", desc: "Super+O, the hot corner or 4 fingers up · drag a window onto another workspace to move it", button: "Show", run: () => Panels.overview() },
                     { name: "overviewHotCorner", kind: "choice", label: "Hot corner", desc: "Rest the pointer there to open it",
@@ -478,6 +482,8 @@ Singleton {
                 ] }
             ]
         },
+        // Startup apps (settings/StartupPage.qml)
+        StartupPage.section(root.restoreRows()),
         {
             id: "panels", title: "Popups & panels", icon: "widgets",
             blurb: "The control center, the Now Playing card, the volume and brightness popup, the power menu, the password dialog, your phone and Tailscale.",

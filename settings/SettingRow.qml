@@ -10,7 +10,9 @@ import qs.services
 // The control changes the knob through Settings (it applies at once); ↺
 // appears when you changed it and puts the Style.qml default back.
 // Kind "baritems" is the whole width instead: the bar items editor; so is
-// "cctiles", the control center tiles editor (`shown`: true or false).
+// "cctiles", the control center tiles editor (`shown`: true or false), and
+// "custom", a row that draws itself: `source`, a QML file in settings/ with
+// a `row` property (it gets this row's data: Startup apps).
 Item {
     id: row
 
@@ -22,19 +24,27 @@ Item {
     readonly property bool overridden: resets.some(name => Settings.changed(name))
     // The value the shell uses right now (your change or the default).
     readonly property var current: knob ? Style[r.name] : undefined
-    readonly property bool wide: r.kind === "baritems" || r.kind === "cctiles"
+    readonly property bool wide: r.kind === "baritems" || r.kind === "cctiles" || r.kind === "custom"
 
     function change(v) {
         Settings.set(r.name, v);
     }
 
-    implicitHeight: wide ? editor.implicitHeight : Math.max(r.kind === "wallpaper" ? 112 : 58, texts.implicitHeight + 24)
+    implicitHeight: r.kind === "custom" ? custom.implicitHeight : wide ? editor.implicitHeight : Math.max(r.kind === "wallpaper" ? 112 : 58, texts.implicitHeight + 24)
 
     Loader {
         id: editor
-        active: row.wide
+        active: row.wide && row.r.kind !== "custom"
         width: parent.width
         sourceComponent: row.r.kind === "cctiles" ? tilesEditor : barEditor
+    }
+    // A row of its own (kind "custom").
+    Loader {
+        id: custom
+        active: row.r.kind === "custom"
+        width: parent.width
+        source: active ? row.r.source : ""
+        onLoaded: item.row = Qt.binding(() => row.r)
     }
     Component {
         id: barEditor
