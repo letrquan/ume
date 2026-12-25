@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# mine pick: my shell's launcher as a picker, like dmenu. Lines come in on
+# stdin, they show in the launcher (type to find one, the same way apps are
+# found), and the one you pick goes out on stdout:
+#
+#   cliphist list | mine pick --with-nth 2 | cliphist decode | wl-copy
+#   ls ~/Desktop | mine pick -p Project
+#   printf 'Files\torg.gnome.Nautilus\nTerminal\tfoot\n' | mine pick --icon-column
+#
+# Options (the dmenu / fuzzel ones where they're cheap):
+#   -p, --prompt TEXT     what you're picking: the search field's placeholder,
+#                         and a chip beside the text once you type
+#   --placeholder TEXT    the placeholder, when the prompt is something else
+#   --index               print the row's place in the list (from 0) instead
+#   --multi               Space, Ctrl+click or a tap on a row's ring marks it
+#                         (Shift+Space types a space); Enter prints every
+#                         marked row, in the list's order
+#   --no-sort             keep the list's order while you type
+#   --with-nth N          a line with tabs shows (and is searched by) column
+#                         N, default 1; the whole line is still printed
+#   --icon-column [N]     column N (default 2) is an icon: a theme icon's
+#                         name or an image file's absolute path
+#   --only-match          Enter with nothing matching does nothing (else it
+#                         prints what you typed, dmenu's way)
+#   --width PX            the launcher's width for this list
+#   -l, --lines N         rows shown before the list scrolls
+#   -i, --dmenu           taken and ignored (case never matters)
+# In the picker: ↑↓ / Tab move, Enter picks, Shift+Enter what you typed,
+# Esc or a click outside picks nothing. Up to 200 000 lines.
+#
+# Exit status: 0 picked (or typed), 1 nothing picked (Esc, a click outside,
+# Super, another pick came, the shell went away), 2 a wrong option or no
+# shell to show it (not running, or Settings › Launcher & windows › Lists
+# from scripts is off).
+#
+# How it talks to the shell: services/LauncherPick.qml. It stays on the
+# line until the answer comes. If this script goes (Ctrl+C, killed, even
+# kill -9), socat's input ends, it hangs up, and the picker closes.
+# MINE_PICK_SOCKET / MINE_CONFIG: tests.
+set -u
+
+usage() {
+    sed -n '2,/^# MINE_PICK_SOCKET/{s/^# \{0,1\}//;p}' "$0" | sed '$d'
+}
+fail() {
+    echo "mine pick: $*" >&2
+    exit 2
+}
+number() {
+    case "$2" in
+        '' | *[!0-9]* | 0 | 0*) fail "$1 wants a number from 1, not '$2'" ;;
+    esac
+}
+
+prompt= placeholder= index=0 multi=0 nosort=0 nth= icons= width= rows= onlymatch=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -p | --prompt) [ $# -ge 2 ] || fail "$1 needs a text"; prompt=$2; shift ;;
+        --prompt=*) prompt=${1#*=} ;;
+        --placeholder) [ $# -ge 2 ] || fail "$1 needs a text"; placeholder=$2; shift ;;
+        --placeholder=*) placeholder=${1#*=} ;;
+        --index) index=1 ;;
+        --multi | --multi-select) multi=1 ;;
+        --no-sort) nosort=1 ;;
+        --with-nth) [ $# -ge 2 ] || fail "$1 needs a number"; number "$1" "$2"; nth=$2; shift ;;
+        --with-nth=*) nth=${1#*=}; number --with-nth "$nth" ;;
+        --icon-column)
+            icons=2
+            case "${2:-}" in [1-9] | [1-9][0-9]) icons=$2; shift ;; esac
+            ;;
+        --icon-column=*) icons=${1#*=}; number --icon-column "$icons" ;;
+        --only-match) onlymatch=1 ;;
+        --width) [ $# -ge 2 ] || fail "$1 needs a number"; number "$1" "$2"; width=$2; shift ;;
+        --width=*) width=${1#*=}; number --width "$width" ;;
+        -l | --lines) [ $# -ge 2 ] || fail "$1 needs a number"; number "$1" "$2"; rows=$2; shift ;;
+        --lines=*) rows=${1#*=}; number --lines "$rows" ;;
+        -i | --insensitive | --dmenu) ;;
+        -h | --help) usage; exit 0 ;;
+        *) fail "no option $1 (mine pick --help)" ;;
+    esac
+    shift
+done
+# The row's number has to be a row: no typed text then.
+[ "$index" = 1 ] && onlymatch=1
+# One line each.
+prompt=${prompt//[$'\n\r']/ } placeholder=${placeholder//[$'\n\r']/ }
+
+sock=${MINE_PICK_SOCKET:-${XDG_RUNTIME_DIR:-/run/user/$UID}/qs-${MINE_CONFIG:-mine}-pick.sock}
+[ -S "$sock" ] || fail "my shell isn't running (or Settings › Launcher & windows › Lists from scripts is off)"
+
+mapfile -t lines
+n=${#lines[@]}
+
+# socat keeps the line open; its input is this script, so when the script
+# ends (any way) socat's input ends and it hangs up. A shell that went away
+# mid-send: an error below, not a silent death.
+trap '' PIPE
+coproc PICK { exec socat - "UNIX-CONNECT:$sock" 2>/dev/null; }
+spid=$PICK_PID
+# Our own copies: bash closes a coproc's when it ends.
+exec {to}>&"${PICK[1]}" {from}<&"${PICK[0]}" || fail "couldn't reach my shell"
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+{
+    printf 'mine-pick 1\n'
+    [ -n "$prompt" ] && printf 'prompt %s\n' "$prompt"
+    [ -n "$placeholder" ] && printf 'placeholder %s\n' "$placeholder"
+    [ "$multi" = 1 ] && printf 'multi\n'
+    [ "$nosort" = 1 ] && printf 'nosort\n'
+    [ "$onlymatch" = 1 ] && printf 'onlymatch\n'
+    [ -n "$nth" ] && printf 'nth %s\n' "$nth"
+    [ -n "$icons" ] && printf 'icons %s\n' "$icons"
+    [ -n "$width" ] && printf 'width %s\n' "$width"
+    [ -n "$rows" ] && printf 'rows %s\n' "$rows"
+    printf 'lines %d\n' "$n"
+    [ "$n" -gt 0 ] && printf '%s\n' "${lines[@]}"
+} >&"$to" 2>/dev/null
+trap - PIPE
+
+reply=
+IFS= read -r reply <&"$from"
+
+case "$reply" in
+    "pick "*)
+        read -ra picked <<<"${reply#pick }"
+        for i in "${picked[@]}"; do
+            case "$i" in '' | *[!0-9]*) continue ;; esac
+            [ "$i" -lt "$n" ] || continue
+            if [ "$index" = 1 ]; then
+                printf '%s\n' "$i"
+            else
+                printf '%s\n' "${lines[i]}"
+            fi
+        done
+        exit 0
+        ;;
+    "text "*)
+        printf '%s\n' "${reply#text }"
+        exit 0
+        ;;
+    "error "*)
+        fail "${reply#error }"
+        ;;
+    cancel)
+        exit 1
+        ;;
+esac
+# No answer: the shell went away, or never took the line.
+wait "$spid" 2>/dev/null
+st=$?
+[ "$st" -ne 0 ] && [ "$st" -ne 127 ] && fail "couldn't reach my shell"
+exit 1

@@ -12,7 +12,7 @@ Clickable {
     readonly property bool wanted: Tailscale.installed
 
     tip: "Tailscale"
-    tipDetail: Tailscale.summary
+    tipDetail: Machines.urgentIssue ? Tailscale.summary + "\n" + Machines.urgentSummary : Tailscale.summary
     onClicked: ControlState.toggle("tailscale", Monitors.screenOf(root))
 
     // Keeps its state fresh while it's on the bar.
@@ -20,11 +20,13 @@ Clickable {
     Component.onDestruction: Tailscale.use("bar", false)
 
     Icon {
+        id: glyph
         anchors.verticalCenter: parent.verticalCenter
         name: "vpn_lock"
         size: 16
         fill: Tailscale.running ? 1 : 0
-        opacity: Tailscale.running ? 1 : 0.45
+        color: Machines.urgentIssue ? Colors.error : Colors.textOnSurface
+        opacity: Tailscale.running || Machines.urgentIssue ? 1 : 0.45
         Behavior on opacity {
             NumberAnimation { duration: Motion.normal }
         }

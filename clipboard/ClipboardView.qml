@@ -16,8 +16,12 @@ import qs.services
 // Type to filter, ↑↓ to move, Enter: paste into the app you were in,
 // Shift+Enter: only copy, Delete: forget it, Esc: close.
 // Plain QtQuick (plus Clipboard), so it can be previewed outside the shell.
+// Style.panelCalm: a grey mark and a grey selection (corners concentric
+// with the card's: the list 12 px in), symbols on the scale.
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     // Width of the middle island right now: where we start and end.
     property real startWidth: 200
@@ -30,6 +34,10 @@ Item {
     readonly property bool covering: morph.covering
     // Fully back in the island: the window can go.
     readonly property bool settled: morph.settled
+    // Closed while still growing: the window keeps the keyboard until it
+    // turns; opened again while shrinking: takes it once it turns (MorphCard).
+    readonly property bool keepKeys: morph.keepKeys
+    readonly property bool deferKeys: morph.deferKeys
     readonly property alias cardItem: morph.card
 
     readonly property var items: {
@@ -99,6 +107,8 @@ Item {
         radius: Style.launcherRadius
         glassOpacity: Style.launcherOpacity
         open: root.open
+        // Style.motionFromSource: turns into the next panel opened over it, and back.
+        swaps: true
 
         // Clicks on the card stay on the card.
         MouseArea {
@@ -121,13 +131,13 @@ Item {
                 Shape {
                     anchors.fill: parent
                     shape: "Cookie4Sided"
-                    color: Colors.primary
+                    color: root.calm ? Style.alpha(Colors.textOnSurface, Style.fillHover) : Colors.primary
                 }
                 Icon {
                     anchors.centerIn: parent
                     name: "content_paste"
-                    size: 18
-                    color: Colors.textOnPrimary
+                    size: root.calm ? Style.iconM : 18
+                    color: root.calm ? Colors.textOnSurface : Colors.textOnPrimary
                 }
             }
 
@@ -182,7 +192,7 @@ Item {
             Row {
                 id: tools
                 anchors.right: parent.right
-                anchors.rightMargin: 10
+                anchors.rightMargin: root.calm ? 12 : 10
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
 
@@ -247,9 +257,9 @@ Item {
         ListView {
             id: list
 
-            x: 8
+            x: root.calm ? 12 : 8
             y: root.searchHeight + 9
-            width: Style.clipWidth - 16
+            width: Style.clipWidth - x * 2
             height: Math.min(contentHeight, root.listHeight)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -263,7 +273,7 @@ Item {
                 height: list.currentItem?.height ?? Style.clipRowHeight
                 y: list.currentItem?.y ?? 0
                 radius: Style.inner(Style.launcherRadius, list.x)
-                color: Style.alpha(Colors.primary, 0.16)
+                color: root.calm ? Style.alpha(Colors.textOnSurface, Style.fillHover) : Style.alpha(Colors.primary, 0.16)
 
                 Behavior on y {
                     NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasizedDecel }

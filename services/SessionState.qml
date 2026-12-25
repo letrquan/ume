@@ -4,7 +4,7 @@ import Quickshell
 import Quickshell.Io
 import qs.common
 
-// The power menu: whether it's open, and the five things it can do (plus
+// The power menu: whether it's open, and the six things it can do (plus
 // Switch to GNOME and Restart to Windows, see the end).
 // It never comes back open after a reload or restart, and its window only
 // exists while open (plus its exit animation).
@@ -23,6 +23,11 @@ Singleton {
           command: [Quickshell.env("HOME") + "/.local/bin/qs-lock"] },
         { id: "suspend", label: "Sleep", icon: "bedtime", shape: "Clover8Leaf", confirm: false,
           command: ["systemctl", "suspend"] },
+        // Screen off, the laptop keeps running (services/Idle.qml): no
+        // command of its own, run() hands it to Idle. Any input brings it
+        // back.
+        { id: "screenoff", label: "Screen off", icon: "desktop_access_disabled", shape: "Gem", confirm: false,
+          command: [] },
         { id: "logout", label: "Log out", icon: "logout", shape: "Pentagon", confirm: true,
           command: ["mmsg", "dispatch", "quit"] },
         // Switch to GNOME: a log out that leaves a note for the login screen
@@ -49,9 +54,19 @@ Singleton {
     }
 
     function show() {
+        startOn = "";
         unmap.stop();
         mapped = true;
         open = true;
+    }
+
+    // Open on one button (an action id): the launcher's "Shut down",
+    // "Restart" and "Log out" come here instead of acting; it still asks
+    // for the second press. SessionView picks it.
+    property string startOn: ""
+    function showAt(id) {
+        show();
+        startOn = id;
     }
 
     function close() {
@@ -75,6 +90,12 @@ Singleton {
         if (id === "windows") {
             close();
             WindowsBoot.restart();
+            return;
+        }
+        // Idle waits a second without input anyway, time for the menu to go.
+        if (id === "screenoff") {
+            close();
+            Idle.screenOffNow();
             return;
         }
         if (id === "logout" || id === "reboot" || id === "poweroff")

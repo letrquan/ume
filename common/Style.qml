@@ -55,6 +55,40 @@ Singleton {
     readonly property int dropInDelay: Settings.values.dropInDelay ?? 70    // ms between islands dropping in at start
     readonly property bool startupIntro: Settings.values.startupIntro ?? true    // at start: the wallpaper fades in, then the bar, dock and desktop come in (common/Intro.qml)
 
+    // ---- The look (skin) -----------------------------------------------------------
+    // "glass": everything below as you set it. "dots": black, white and greys,
+    // big numbers and levels in dots, no wallpaper (common/Settings.qml
+    // dotsLook, common/Colors.qml dotColors, dots/). What's there to be read
+    // is plain text (common/DotText.qml). Red (dotRed) only marks the one
+    // live thing: the play button while it plays.
+    readonly property string skin: Settings.values.skin ?? "glass"
+    readonly property bool dots: Settings.dots
+    // The desktop of the dots look (dots/GroundWindow.qml): "blossom" | "big"
+    // (a big one rising behind the dock) | "minimal" (all in the middle, no
+    // cards) | "wallpaper" (your picture, in dots)
+    readonly property string dotsDesktop: Settings.values.dotsDesktop ?? "blossom"
+    readonly property string dotFont: dots ? DotFonts.numbers : font
+    readonly property int dotMinSize: 48    // px: a number smaller than this is text, not dots
+    readonly property color dotRed: "#d71921"
+    readonly property color dotOff: "#474747"       // an unlit dot
+    readonly property color dotButton: "#1e1e1e"    // a round button that's off
+    readonly property color dotLine: "#212121"      // between the parts of a panel
+
+    // ---- Surface (surfaceStyle) --------------------------------------------------------
+    // "glass": every pane is see-through glass (islandOpacity, ccOpacity...),
+    // and only what grows out of the dark island is near-black. "solid": one
+    // near-black material for the bar, the islands, the dock and every
+    // panel, the dark island's color at solidOpacity. The lock screen keeps its own look.
+    readonly property string surfaceStyle: Settings.values.surfaceStyle ?? "glass"
+    readonly property bool solid: surfaceStyle === "solid"
+    readonly property real solidOpacity: Settings.values.solidOpacity ?? 0.94    // "solid": how solid (1 = nothing of the wallpaper shows through)
+    // The edge line of a pane (common/Glass.qml).
+    readonly property color paneBorder: dots ? "#262626" : solid ? "#0affffff" : glassStyle === "liquid" ? glassBorder : islandBorder
+    // The one bar's slab (bar/BarBack.qml; a card growing out of a group
+    // starts as exactly this, common/MorphCard.qml).
+    readonly property color barColor: solid ? alpha(Colors.surfaceContainerLowest, solidOpacity)
+                                            : alpha(Colors.surfaceContainer, barOpacity)
+
     // ---- Bar style -------------------------------------------------------------------
     // "islands": the three pills float apart. The others put them in one bar
     // across the screen, as groups: "float" a rounded bar inside the gaps,
@@ -67,6 +101,12 @@ Singleton {
     readonly property real barOpacity: Settings.values.barOpacity ?? 0.62    // one bar: its glass tint
     readonly property bool barIslandDark: Settings.values.barIslandDark ?? true    // one bar: the middle island near-black, like a dynamic island (off: glass)
     readonly property real barIslandOpacity: Settings.values.barIslandOpacity ?? 0.92    // how solid that dark island is
+    // Its color: true black, darker than the bar (which is surfaceContainerLowest),
+    // so it stands out from it like a dynamic island and doesn't melt into it.
+    readonly property color barIslandColor: Settings.values.barIslandColor ?? "#000000"
+    // Its edge line: a clear light hairline that draws it off the bar.
+    readonly property color barIslandEdge: Settings.values.barIslandEdge ?? "#26ffffff"
+    readonly property color barIslandFill: alpha(barIslandColor, barIslandOpacity)
     readonly property bool barIslandCards: Settings.values.barIslandCards ?? true    // what grows out of the dark island (notifications, launcher, calendar, player...) stays dark
     readonly property real barIslandCardOpacity: Settings.values.barIslandCardOpacity ?? 0.88    // how solid those cards are
     readonly property bool barCenterIsland: Settings.values.barCenterIsland ?? true    // one bar: the middle island keeps its own glass
@@ -92,6 +132,40 @@ Singleton {
     function inner(outer, gap) {
         return Math.max(6, outer - gap);
     }
+    // The few steps newer parts pick from (the control center's modules
+    // first; older parts move over as they're redone): corners 6 · 10 · 16 ·
+    // 22 · 28 (radiusPanel), icons 16 · 20 · 24 (32 for a big one), and three
+    // fills of the text color on glass: at rest, hovered, pressed or chosen.
+    readonly property int radiusS: Settings.values.radiusS ?? 10
+    readonly property int radiusM: Settings.values.radiusM ?? 16
+    readonly property int radiusL: Settings.values.radiusL ?? 22
+    readonly property int iconS: Settings.values.iconS ?? 16
+    readonly property int iconM: Settings.values.iconM ?? 20
+    readonly property int iconL: Settings.values.iconL ?? 24
+    readonly property real fillRest: Settings.values.fillRest ?? 0.06
+    readonly property real fillHover: Settings.values.fillHover ?? 0.10
+    readonly property real fillPressed: Settings.values.fillPressed ?? 0.16
+    // ---- Panel look (panelStyle) ---------------------------------------------------
+    // "classic": the panels as they always were. "calm": the notification
+    // center, calendar, System, clipboard, the bar's popups, the power menu,
+    // Settings, the shortcuts and the updates panel on the steps above, like
+    // the control center's modules: corners radiusS/M/L (what sits in a
+    // corner gets its box's radius minus the gap, inner()), panels
+    // radiusPanel, popups radiusL; symbols iconS/M/L (32 for a big one); grey
+    // fills at rest, hovered, pressed; and the accent only on what's on,
+    // chosen or the main button (not on counts, headings, levels or the
+    // shapes behind icons).
+    readonly property string panelStyle: Settings.values.panelStyle ?? "classic"
+    readonly property bool panelCalm: panelStyle === "calm"
+    // How strong a grey fill (of the text color) is: at rest, under the
+    // pointer, pressed.
+    function fill(hovered, pressed) {
+        return pressed ? fillPressed : hovered ? fillHover : fillRest;
+    }
+    // The same for something with no fill at rest (rows, icon buttons).
+    function hoverFill(hovered, pressed) {
+        return pressed ? fillPressed : hovered ? fillHover : 0;
+    }
 
     // ---- Things inside the islands ----------------------------------------------
     readonly property int itemHeight: Math.min(Settings.values.itemHeight ?? 28, islandHeight - 2)    // hover circles, workspace pill area
@@ -109,9 +183,19 @@ Singleton {
     // it's on (Material Symbols' FILL axis): control center tiles, the
     // bar's speaker, phone and keyboard, list rows. Off: every icon filled.
     readonly property bool iconFillStates: Settings.values.iconFillStates ?? true
+    // ---- Press physics (common/Clickable.qml, control/Tile.qml, Toggle.qml, the dock, the app grid) ----
+    // Buttons sink in on a quick spring when pressed and bounce back a little
+    // past full size when let go (Motion.press*); how deep goes by size (a
+    // big row barely moves). The switch's knob runs on a spring and stretches
+    // with its speed while the track's color follows it.
+    readonly property bool pressPhysics: Settings.values.pressPhysics ?? false
+    // ---- Reduce motion (common/SpringValue.qml) ----
+    // Every spring jumps straight to where it's going (the springy buttons,
+    // the fling, the morphs, the workspace depth): nothing slides or bounces.
+    readonly property bool reduceMotion: Settings.values.reduceMotion ?? false
 
     // ---- Text and icons -----------------------------------------------------------
-    readonly property string font: Settings.values.font ?? "Google Sans Flex"
+    readonly property string font: dots ? DotFonts.text : Settings.values.font ?? "Google Sans Flex"
     readonly property int fontSize: Settings.values.fontSize ?? 13
     readonly property int fontWeight: Settings.values.fontWeight ?? 500
     readonly property string iconFont: Settings.values.iconFont ?? "Material Symbols Rounded"
@@ -135,7 +219,16 @@ Singleton {
     // shell's text bigger or smaller at once. Big one-off numbers (the clocks)
     // keep their own knobs.
     readonly property real textScale: Settings.values.textScale ?? 1
-    readonly property var textRoles: ({
+    // (The dots look: nothing under 12 px, and its font has one weight.)
+    readonly property var textRoles: dots ? ({
+        micro:    { size: 12, weight: 500 },
+        caption:  { size: 13, weight: 500 },
+        label:    { size: 13, weight: 500 },
+        body:     { size: Math.max(14, fontSize), weight: 500 },
+        title:    { size: 15, weight: 500 },
+        headline: { size: 19, weight: 500 },
+        display:  { size: 24, weight: 500 }
+    }) : ({
         micro:    { size: 10, weight: 650 },    // badges, tiny counts
         caption:  { size: 11, weight: 500 },    // second lines, hints, times
         label:    { size: 12, weight: 600 },    // chips, small labels, row subtitles
@@ -168,6 +261,7 @@ Singleton {
     readonly property string clockDate: Settings.values.clockDate ?? "ddd d MMM"    // Qt date format
     readonly property string clockLocale: Settings.values.clockLocale ?? "en_US"    // "" = system language (Vietnamese)
     readonly property bool clock24h: Settings.values.clock24h ?? true    // false: 12-hour with AM/PM
+    readonly property bool clockAccent: Settings.values.clockAccent ?? true    // the colon (and AM/PM) of the bar's and the desktop's clock in the accent color; false: the text color
 
     // ---- Bar items: what each island holds, left to right ----------------------------
     // launcher workspaces layout window clock media tray network bluetooth
@@ -249,6 +343,7 @@ Singleton {
     readonly property real lyricsDesktopBlur: Settings.values.lyricsDesktopBlur ?? 3    // px of blur where its lines fade out at the top and bottom (0 = none)
     readonly property int lyricsBarWidth: Settings.values.lyricsBarWidth ?? 240    // the bar's line, px (fixed, so the island doesn't move per line)
     readonly property int lyricsCardHeight: Settings.values.lyricsCardHeight ?? 176    // the card's lyrics, px
+    readonly property bool lyricsQuietEmpty: Settings.values.lyricsQuietEmpty ?? false    // while looking, or with none: one quiet line instead of the empty state (the card grows when lyrics come)
     readonly property real lyricsOffset: Settings.values.lyricsOffset ?? 0    // s; plus = lines come earlier
 
     // ---- Live activities ----------------------------------------------------------
@@ -299,6 +394,7 @@ Singleton {
     readonly property int notifMaxPopups: Settings.values.notifMaxPopups ?? 3    // waiting in line to show; older ones go to the list
     readonly property int notifBodyLines: Settings.values.notifBodyLines ?? 2    // body lines in the island (hover shows 6)
     readonly property int notifHistoryMax: Settings.values.notifHistoryMax ?? 100    // kept in the list, also after a restart
+    readonly property int notifOwnButtonsMinutes: Settings.values.notifOwnButtonsMinutes ?? 60    // the shell's own notifications (x-mine-own) keep their buttons this long, each waiting in a notify-send; 0 = until pushed out (services/Notifs.qml trim)
     readonly property bool notifSound: Settings.values.notifSound ?? true    // freedesktop "message-new-instant"
     // Unread ones on the bell: "dot" (a small dot; red while an urgent one is
     // unread) or "count" (the number, 9+ past nine).
@@ -321,6 +417,14 @@ Singleton {
     // since it locked (never what they say). Names off: icons and the total.
     readonly property bool lockNotifCounts: Settings.values.lockNotifCounts ?? true
     readonly property bool lockNotifNames: Settings.values.lockNotifNames ?? true
+    // ---- Notification fling (notifications/Fling.qml) ----
+    // In the list, drag a card sideways (touchpad, mouse, finger, pen) and
+    // throw it: past Motion.flingDistance or faster than Motion.flingSpeed it
+    // flies off with the hand's speed and is dismissed (a folded app group:
+    // the whole group); otherwise it springs back. The cards below move up
+    // one after the other on springs. The island's popup: a flick up or
+    // sideways sends it to the list.
+    readonly property bool notifFling: Settings.values.notifFling ?? false
 
     // ---- Sounds (services/Sounds.qml; the files: common/sounds.js) --------------------
     // One volume for all of them (0-1, of the speaker's own volume; 0 = none).
@@ -340,6 +444,12 @@ Singleton {
     readonly property int launcherRowHeight: Settings.values.launcherRowHeight ?? 48
     readonly property int launcherRadius: Settings.values.launcherRadius ?? radiusPanel
     readonly property real launcherOpacity: Settings.values.launcherOpacity ?? 0.84    // glass of the open launcher
+    // "calm": a short "Search", a "Suggested" heading over the list, second
+    // lines only where they help (two apps with one name, or an app found by
+    // its description), a grey selection, and the modes as quiet hints under
+    // the list. "classic": the modes as chips on top, accent selection.
+    readonly property string launcherStyle: Settings.values.launcherStyle ?? "classic"
+    readonly property bool launcherCalm: launcherStyle === "calm"
     // Shown first when you haven't typed anything (your dock apps); after
     // that, the apps you open most move up by themselves.
     readonly property var launcherFavorites: Settings.values.launcherFavorites ?? ["foot", "zen", "brave-browser-nightly", "org.gnome.Nautilus", "discord", "com.spotify.Client"]
@@ -356,10 +466,32 @@ Singleton {
     // after a pause in typing; Enter copies it. "tr ja: hello" picks the
     // language, otherwise translatePair decides the way.
     readonly property bool launcherTranslate: Settings.values.launcherTranslate ?? true
+    // Launcher: snippets (services/Snippets.qml). ";" and a name: text you
+    // keep in snippetsDir (one file each), Enter pastes it into the window
+    // you were in (snippetsPaste off: only copies it), Ctrl+Enter opens the
+    // file. ";name" with no snippet by that name keeps the clipboard as one.
+    readonly property bool launcherSnippets: Settings.values.launcherSnippets ?? true
+    readonly property string snippetsDir: Settings.values.snippetsDir ?? "~/.local/share/mine-shell/snippets"
+    readonly property bool snippetsPaste: Settings.values.snippetsPaste ?? true
     // Launcher: app grid (▦ in the launcher, `mine launcher grid`). Every app
     // as a big tile with group chips on top (Launchpad); typing searches.
     readonly property bool launcherGridInTablet: Settings.values.launcherGridInTablet ?? true    // in tablet mode the launcher opens as the grid
     readonly property int launcherGridIconSize: Settings.values.launcherGridIconSize ?? 60    // its icons (a fifth bigger in tablet mode)
+    // Launcher: windows, actions, headings. Part of a window's title or its
+    // app's name lists the open windows (services/OpenWindows.qml; Enter
+    // goes there); words like "night", "record", "lock", "wifi" or
+    // "timer 10" list the shell's own commands with their state
+    // (services/LauncherActions.qml; Enter runs it; shut down, restart and
+    // log out open the power menu instead). launcherHeadings: in the calm
+    // look, what it finds is grouped under quiet headings (Apps, Windows,
+    // Actions, Settings…) while you type.
+    readonly property bool launcherWindows: Settings.values.launcherWindows ?? true
+    readonly property bool launcherActions: Settings.values.launcherActions ?? true
+    readonly property bool launcherHeadings: Settings.values.launcherHeadings ?? true    // calm look only
+    // Launcher: `mine pick`. Scripts show a list in the launcher and get the
+    // line you pick (like dmenu): cliphist list | mine pick --with-nth 2 |
+    // cliphist decode. Off: no socket for it (services/LauncherPick.qml).
+    readonly property bool launcherPick: Settings.values.launcherPick ?? true
 
     // ---- Control center ----------------------------------------------------------------
     // ⚙ (or a click on Wi-Fi, Bluetooth, volume, battery): the right island
@@ -371,11 +503,26 @@ Singleton {
     readonly property int ccTileHeight: Settings.values.ccTileHeight ?? 62
     readonly property int ccSliderHeight: Settings.values.ccSliderHeight ?? 38
     readonly property bool ccAppVolumes: Settings.values.ccAppVolumes ?? true    // a slider for each app playing sound
+    // "tiles": every tile the same, two to a row. "modules": placed by what
+    // they are: Wi-Fi, Bluetooth, Tailscale… as one block with their arrows,
+    // night light and dark mode beside it, then the sliders and the music,
+    // the other switches as small circles, one-shot actions (screenshot,
+    // record, System) as icons by lock / settings / power, and Updates or AI
+    // usage as quiet rows. Neutral sliders; the accent only marks what's on.
+    // Edit shows the tiles as before.
+    readonly property string ccLayout: Settings.values.ccLayout ?? "tiles"
+    readonly property int ccRoundsPerRow: Settings.values.ccRoundsPerRow ?? 4    // "modules": how many of the small round switches sit in a row
+    readonly property bool ccModules: ccLayout === "modules"
+    // ---- Control center keys (cckeys) ----
+    // Arrows or h j k l move a ring (Tab in reading order), Enter or Space
+    // clicks, → opens a row's page, ← or Esc goes back, ← → step a slider
+    // (control/KeyNav.qml). The ring shows only after a key, never to the mouse.
+    readonly property bool ccKeyboard: Settings.values.ccKeyboard ?? true
 
     // ---- Control center tiles, hotspot, song (control/ControlTiles.qml) ----------------
     // The tiles shown, in order: ids from control/ControlTiles.qml. Edit in
     // the control center (Edit under the tiles) or Settings → Control center.
-    readonly property var controlTiles: Settings.values.controlTiles ?? ["wifi", "bluetooth", "silent", "awake", "nightlight", "darkmode", "screenshot", "record", "power", "rotate", "phone", "tailscale", "updates", "aiusage", "system"]
+    readonly property var controlTiles: Settings.values.controlTiles ?? ["wifi", "bluetooth", "silent", "awake", "keeprunning", "nightlight", "darkmode", "screenshot", "record", "power", "rotate", "phone", "tailscale", "updates", "aiusage", "system"]
     // The hotspot's network name; "" = NetworkManager's own (Hotspot-<this computer's name>).
     // Its password is NetworkManager's (made once, kept in its profile), never here.
     readonly property string hotspotName: Settings.values.hotspotName ?? ""
@@ -395,6 +542,11 @@ Singleton {
     readonly property int tailscalePollOpen: Settings.values.tailscalePollOpen ?? 5    // s between checks while the control center is open
     readonly property int tailscalePollBar: Settings.values.tailscalePollBar ?? 60    // s between checks while the bar item is on the bar
     readonly property int tailscaleHideAfterDays: Settings.values.tailscaleHideAfterDays ?? 30    // offline longer than this: folded under "older devices" (0 = never)
+    readonly property var tailscaleMachines: Settings.values.tailscaleMachines ?? []    // your own machines: the page and desktop widget show how they're doing, asked over ssh (services/Machines.qml)
+    readonly property int tailscaleMachinesPoll: Settings.values.tailscaleMachinesPoll ?? 10    // s between asking them while the Tailscale page is open
+    readonly property int tailscaleMachinesDesktopPoll: Settings.values.tailscaleMachinesDesktopPoll ?? 30    // s between asking them while the desktop widget is visible (pauses when covered)
+    readonly property bool tailscaleMachinesNotify: Settings.values.tailscaleMachinesNotify ?? true    // auto-notify on offline, power loss, overheating, or disk full
+    readonly property int tailscaleMachinesWatch: Settings.values.tailscaleMachinesWatch ?? 2    // min between background health checks on Linux/battery machines (offline comes free from Tailscale)
     readonly property string tailscaleCopy: Settings.values.tailscaleCopy ?? "ip"    // what a click on a device copies: "ip" | "name" (MagicDNS); right click: the other
 
     // ---- Dock --------------------------------------------------------------------------
@@ -406,12 +558,13 @@ Singleton {
     readonly property int dockPaddingMain: Settings.values.dockPaddingMain ?? 12    // dock edge -> first/last icon
     readonly property int dockPaddingCross: Settings.values.dockPaddingCross ?? 8    // above and below the icons
     readonly property int dockMarginEdge: Settings.values.dockMarginEdge ?? 6    // gap between the screen bottom and the dock
+    readonly property int dockFooter: dots ? 10 : 0    // more room under the icons, for the window dots (the dots look)
     readonly property int dockRadius: Settings.values.dockRadius ?? 20
     readonly property real dockOpacity: Settings.values.dockOpacity ?? 0.45    // glass tint
     // Near-black like the bar's middle island (Style.barIslandDark), its
     // label, previews and menu too (dark while Style.barIslandCards); by
     // default whenever the bar has that island.
-    readonly property bool dockDark: Settings.values.dockDark ?? (barJoined && barCenterIsland && barIslandDark)
+    readonly property bool dockDark: Settings.values.dockDark ?? (solid || (barJoined && barCenterIsland && barIslandDark))
     readonly property bool dockReserve: Settings.values.dockReserve ?? true    // windows stay above the dock (only with "always")
     // "always": always there. "autohide": slides away; touch the bottom edge
     // under it to bring it back. "smart": there while the workspace has no
@@ -436,6 +589,15 @@ Singleton {
     readonly property bool dockBadges: Settings.values.dockBadges ?? true
     readonly property string dockBadgeSource: Settings.values.dockBadgeSource ?? "both"
     readonly property bool dockBadgeProgress: Settings.values.dockBadgeProgress ?? true    // a thin bar under the icon while the app says it's busy (a download)
+    // Dropping files (services/FileDrop.qml, services/openwith.js): on a dock
+    // icon they open with that app (one whose desktop entry takes files);
+    // dragged over the bar, the middle island grows a card with places to
+    // drop them: your phone (KDE Connect), each USB drive (copied there), the
+    // shelf. The shelf holds files under the island (only where they are)
+    // until you drag them out into an app.
+    readonly property bool dockDrop: Settings.values.dockDrop ?? true
+    readonly property bool islandDrop: Settings.values.islandDrop ?? true
+    readonly property bool islandShelf: Settings.values.islandShelf ?? true
 
     // ---- Power menu ------------------------------------------------------------------
     // ⏻ in the right island (or Super+X): five big buttons in the middle of
@@ -485,6 +647,18 @@ Singleton {
     readonly property bool artColors: Settings.values.artColors ?? true
     readonly property string artColorsStrength: Settings.values.artColorsStrength ?? "accent"    // "accent" (the accent colors) | "full" (the glass too)
     readonly property int artColorsHold: Settings.values.artColorsHold ?? 8    // s after the music stops or pauses, then the wallpaper's again
+    // Workspace depth: as mango slides the windows to another workspace, the
+    // wallpaper slides a little the same way (further off, so slower), on a
+    // spring; workspace 1 shows the picture's left side, the last of the
+    // `workspacesShown` its right side (later ones stay there). It uses the
+    // part of the picture the screen already crops off its sides; a picture
+    // with none to spare is drawn up to half the travel bigger (the same
+    // decoded size: no bigger picture in memory). The desktop clock and
+    // cards stay put. workspaceElastic: the bar's workspace pill stretches
+    // like a rubber band, its front end first (both workspace styles).
+    readonly property bool workspaceDepth: Settings.values.workspaceDepth ?? false
+    readonly property real workspaceDepthTravel: Settings.values.workspaceDepthTravel ?? 0.1    // from the first workspace to the last, as part of the screen's width
+    readonly property bool workspaceElastic: Settings.values.workspaceElastic ?? false
 
     // ---- Light / dark ------------------------------------------------------------------
     // The shell's colors, and apps that follow the system preference
@@ -502,11 +676,16 @@ Singleton {
     readonly property bool desktopClockShowWeather: Settings.values.desktopClockShowWeather ?? true
     // Cards on the desktop next to the clock, in this order: "music" (only
     // while something plays), "system" (CPU, RAM, temperature, network),
-    // "calendar" (this month, today's events).
-    readonly property var desktopWidgets: Settings.values.desktopWidgets ?? ["music"]
+    // "calendar" (this month, today's events), "machines" (your Tailscale
+    // machines: CPU, RAM, disk, heat, power).
+    readonly property var desktopWidgets: dots ? Settings.values.dotsWidgets ?? ["calendar", "system", "machines", "music"] : Settings.values.desktopWidgets ?? ["music"]
     readonly property string desktopWidgetsSide: Settings.values.desktopWidgetsSide ?? "auto"    // auto | beside | stacked (above the clock at the bottom, under it elsewhere)
     readonly property real desktopWidgetOpacity: Settings.values.desktopWidgetOpacity ?? 0.8    // their glass (mango doesn't blur behind the desktop)
     readonly property real desktopMusicTint: Settings.values.desktopMusicTint ?? 0.55    // the cover's colors in the music card's glass (0 = plain glass)
+    // "always": the music card while something has a track. "lyrics": only
+    // while the song has timed lyrics (Style.lyricsOnDesktop), as the place
+    // to read them; the middle island shows the song anyway.
+    readonly property string desktopMusicWhen: Settings.values.desktopMusicWhen ?? "always"
 
     // ---- Night light -----------------------------------------------------------------
     // Warmer colors, by wlsunset (sudo pacman -S wlsunset). "off", "on" (all
@@ -571,8 +750,8 @@ Singleton {
     // While the screen is shared (or you record it), new notifications go
     // quietly to the list; urgent ones still show.
     readonly property bool privacyQuietSharing: Settings.values.privacyQuietSharing ?? true
-    // fcitx5's tray icon is drawn as EN / VI; switching (Super+Space) shows
-    // the OSD "English" / "Tiếng Việt".
+    // The typing language (unikey-wl, or fcitx5's tray icon) is drawn as
+    // EN / VI; switching (Super+Space) shows the OSD "English" / "Tiếng Việt".
     readonly property bool osdIme: Settings.values.osdIme ?? true
 
     // ---- Keys and locking ----------------------------------------------------------------
@@ -644,6 +823,8 @@ Singleton {
     readonly property bool agentsNotify: Settings.values.agentsNotify ?? true    // a notification; Show goes to its window
     readonly property int agentsHold: Settings.values.agentsHold ?? 3    // s the ✳ must stay (shorter stops between steps don't count)
     readonly property bool agentsSound: Settings.values.agentsSound ?? true    // a chime with it (not while Silent)
+    readonly property bool agentsOneCard: Settings.values.agentsOneCard ?? true    // a session's new stop takes the place of its last card (×N), not one card per stop
+    readonly property bool agentsClearSeen: Settings.values.agentsClearSeen ?? true    // going to its window (any way), or the session working again, clears its card
 
     // ---- Lock screen ---------------------------------------------------------------------
     // lock.qml (~/.local/bin/qs-lock starts it), in one of two styles:
@@ -671,6 +852,18 @@ Singleton {
     readonly property bool lockShowMedia: Settings.values.lockShowMedia ?? true
     readonly property bool lockShowResources: Settings.values.lockShowResources ?? true    // CPU, memory, temperature, battery
     readonly property bool lockShowCalendar: Settings.values.lockShowCalendar ?? true
+    // Lock grace (lock.qml, services/Idle.qml, scripts/qs-lock): when the lock
+    // came up by itself after lockAfter, a key, click or touch in its first
+    // this many s unlocks without the password (0 = ask right away, 1-60).
+    // Never for a lock you start, before sleep, after waking up, or once the
+    // laptop sleeps, the lid closes or the screen goes off.
+    readonly property int lockGraceSeconds: Settings.values.lockGraceSeconds ?? 0
+    // Unlock morph (lock.qml, lock/UnlockFlight.qml, services/UnlockMorph.qml):
+    // once you're in, the lock's big clock shrinks and flies to the bar's
+    // clock while the blur clears and the rest falls away; the lock lets go
+    // when it lands, and the bar and dock come in around it. Off: the lock
+    // fades out as before.
+    readonly property bool unlockMorph: Settings.values.unlockMorph ?? false
 
     // ---- Calendar & weather ---------------------------------------------------------------
     // Click the clock: the middle island grows into a month calendar with the
@@ -734,6 +927,25 @@ Singleton {
     readonly property int settingsWindowRadius: Settings.values.settingsWindowRadius ?? 12
     readonly property int settingsCardRadius: Settings.values.settingsCardRadius ?? 18
     readonly property bool settingsSectionColors: Settings.values.settingsSectionColors ?? true    // each section's icon on a colored square
+    // Keyboard shortcuts page (settings/ShortcutsPage.qml): every mango bind
+    // from its config, its keys as chips, Edit opens the file at its line.
+    readonly property bool settingsShortcuts: Settings.values.settingsShortcuts ?? true
+    // Displays page (settings/DisplaysPage.qml, services/Displays.qml): each
+    // screen from mango, its scale and rotation (resolution and refresh with
+    // wlr-randr) changed live, kept after "Keep" or put back after 15 s, saved
+    // as monitor_rule lines in ~/.config/mango/mine-displays.conf.
+    readonly property bool settingsDisplays: Settings.values.settingsDisplays ?? true
+    // ---- Settings pages: Default apps, Touchpad & mouse ----------------------------------
+    // Default apps (services/DefaultApps.qml): which app opens links, folders,
+    // pictures... (xdg-mime, ~/.config/mimeapps.list). Touchpad & mouse
+    // (services/InputConfig.qml): mango's settings for them, written to
+    // ~/.config/mango/mine-input.conf (never to its config.conf).
+    readonly property bool settingsDefaultApps: Settings.values.settingsDefaultApps ?? true    // the Default apps page
+    readonly property bool settingsInput: Settings.values.settingsInput ?? true    // the Touchpad & mouse page
+    // Startup apps (settings/StartupPage.qml, services/Autostart.qml): the
+    // apps in ~/.config/autostart, the ones that open again from last time,
+    // and what mango's config starts.
+    readonly property bool settingsStartup: Settings.values.settingsStartup ?? true
 
     // ---- Shortcut cheat sheet ----------------------------------------------------------
     // Super+/: every mango shortcut, read from mango's config, in columns.
@@ -783,6 +995,10 @@ Singleton {
     readonly property bool screenTime: Settings.values.screenTime ?? true
     readonly property int screenTimeIdle: Settings.values.screenTimeIdle ?? 300    // s without input until it stops counting
     readonly property int screenTimeDays: Settings.values.screenTimeDays ?? 30    // days kept
+    // A terminal's time also by the project you work in there (the git
+    // repository of the folder; only its name is kept), in the popup's "In
+    // the terminal" (services/ScreenTime.qml, scripts/term-project.sh).
+    readonly property bool screenTimeProjects: Settings.values.screenTimeProjects ?? true
     readonly property int screenTimePopupWidth: Settings.values.screenTimePopupWidth ?? 340
     // Break reminders: a notification after breakAfter min on the screen
     // without a real break (away breakResetAfter min or more): Snooze, or
@@ -830,8 +1046,32 @@ Singleton {
     readonly property real notesOpacity: Settings.values.notesOpacity ?? 0.86    // the panel's glass
     readonly property bool notesCollapseDone: Settings.values.notesCollapseDone ?? true    // a checklist's ticked items folded under "N done"
 
+    // ---- Motion: springs and growing from the source (common/SpringValue.qml) --------------
+    // Springs instead of fixed-time curves for every card that grows out of an
+    // island (and the bar popups): a card told to go back on the way turns
+    // around at once, keeping its speed, and settles with a slight give.
+    readonly property bool motionSprings: Settings.values.motionSprings ?? false
+    // A control-center tile opens its page out of itself (and back into it);
+    // one panel opened over another turns the open card into the new one.
+    readonly property bool motionFromSource: Settings.values.motionFromSource ?? false
+
+    // ---- Motion: the island as a drop of water (bar/IslandDrop.qml, bar/IslandGestures.qml) ----
+    // A live activity (recording, the focus timer, Claude Code at work) pulls
+    // out of the middle island as a drop of its own and merges back when it
+    // ends; and the island can be dragged: sideways to another activity,
+    // down to peek (far enough opens its card).
+    readonly property bool islandGoo: Settings.values.islandGoo ?? false    // the activity bubble splits off the island like water (off: a segment inside it)
+    readonly property bool islandGestures: Settings.values.islandGestures ?? false    // drag the middle island sideways to switch, down to open
+
     // A color with a new alpha (0-1).
     function alpha(c: color, a: real): color {
         return Qt.rgba(c.r, c.g, c.b, a);
+    }
+
+    // A pane's color: glass that solid (0-1), or (surfaceStyle "solid") the
+    // near-black one at solidOpacity (a pane that asks for more keeps it).
+    function pane(a: real): color {
+        return solid ? alpha(Colors.surfaceContainerLowest, Math.max(a, solidOpacity))
+                     : alpha(Colors.surfaceContainer, a);
     }
 }

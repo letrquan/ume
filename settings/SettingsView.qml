@@ -12,8 +12,14 @@ import qs.services
 // Keys: ↑↓ (or Ctrl+Tab) move between sections; typing or Ctrl+F searches;
 // Esc empties the search, then closes.
 // Plain QtQuick, so it can be previewed outside the shell.
+// Style.panelCalm: a grey selection and hover in the sidebar, counts and
+// search headings in the text colors, groups' corners radiusM, paddings on
+// 4 px steps.
 FocusScope {
     id: root
+
+    readonly property bool calm: Style.panelCalm
+    readonly property int cardRadius: calm ? Style.radiusM : Style.settingsCardRadius
 
     readonly property var sections: Sections.list
     readonly property int selected: Math.max(0, sections.findIndex(s => s.id === SettingsState.section))
@@ -236,17 +242,28 @@ FocusScope {
             anchors.fill: parent
             radius: root.sideRadius
             color: Style.alpha(Colors.surfaceContainer, Style.settingsSidebarOpacity)
+            visible: !Style.dots
+        }
+        // Dots: no box, a thin line between the list and the page.
+        Rectangle {
+            visible: Style.dots
+            anchors.right: parent.right
+            y: 8
+            width: 1
+            height: parent.height - 16
+            color: Style.dotLine
         }
 
         // The search field.
         Rectangle {
             id: searchBox
-            x: 10
-            y: 10
-            width: parent.width - 20
-            height: 34
+            x: root.calm ? 8 : 10
+            y: root.calm ? 8 : 10
+            width: parent.width - x * 2
+            height: root.calm ? 36 : 34
             radius: height / 2
-            color: Style.alpha(Colors.textOnSurface, searchField.activeFocus ? 0.12 : 0.07)
+            color: Style.alpha(Colors.textOnSurface, root.calm ? (searchField.activeFocus ? Style.fillHover : Style.fillRest)
+                : searchField.activeFocus ? 0.12 : 0.07)
             border.width: searchField.activeFocus ? 2 : 0
             border.color: Colors.primary
 
@@ -255,7 +272,7 @@ FocusScope {
                 x: 12
                 anchors.verticalCenter: parent.verticalCenter
                 name: "search"
-                size: 18
+                size: root.calm ? Style.iconS : 18
                 color: searchField.activeFocus ? Colors.primary : Colors.textOnSurfaceVariant
             }
 
@@ -326,15 +343,36 @@ FocusScope {
             }
         }
 
-        Item {
+        Flickable {
             id: list
             x: 8
-            y: 54
+            y: root.calm ? 52 : 54
             width: parent.width - 16
             height: parent.height - y - 8
+            // With many sections (26 with every page on), the lines don't
+            // shrink below 30 px: the list scrolls instead.
+            contentHeight: root.sections.length * step
+            interactive: contentHeight > height + 1
+            boundsBehavior: Flickable.StopAtBounds
+            clip: interactive
 
-            // One section's line: 38 px, less when the window is short.
-            readonly property real step: Math.min(38, height / Math.max(1, root.sections.length))
+            // One section's line: 38 px, less when the window is short (not under 30).
+            readonly property real step: Math.max(30, Math.min(38, height / Math.max(1, root.sections.length)))
+
+            // The chosen section stays in view (a click, the search, a
+            // deep link from the launcher).
+            function reveal() {
+                const top = root.selected * step;
+                if (top < contentY)
+                    contentY = top;
+                else if (top + step > contentY + height)
+                    contentY = top + step - height;
+            }
+            Connections {
+                target: root
+                function onSelectedChanged() { list.reveal(); }
+            }
+            onHeightChanged: reveal()
 
             // The selection pill slides to the chosen section (gone while
             // the page shows search results).
@@ -343,7 +381,7 @@ FocusScope {
                 width: parent.width
                 height: list.step - 2
                 radius: root.rowRadius
-                color: Style.alpha(Colors.primary, 0.2)
+                color: root.calm ? Style.alpha(Colors.textOnSurface, Style.fillHover) : Style.alpha(Colors.primary, 0.2)
                 opacity: root.results ? 0 : 1
 
                 Behavior on y {
@@ -380,15 +418,15 @@ FocusScope {
                         anchors.fill: parent
                         radius: root.rowRadius
                         color: Colors.textOnSurface
-                        opacity: !item.current && item.containsMouse ? Style.hoverTint : 0
+                        opacity: !item.current && item.containsMouse ? (root.calm ? Style.fillRest : Style.hoverTint) : 0
                         Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                     }
 
                     Row {
                         anchors.left: parent.left
-                        anchors.leftMargin: Style.settingsSectionColors ? 7 : 14
+                        anchors.leftMargin: Style.settingsSectionColors ? (root.calm ? 8 : 7) : (root.calm ? 16 : 14)
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: Style.settingsSectionColors ? 10 : 12
+                        spacing: Style.settingsSectionColors && !root.calm ? 10 : 12
 
                         SectionIcon {
                             anchors.verticalCenter: parent.verticalCenter
@@ -416,13 +454,13 @@ FocusScope {
 
                     StyledText {
                         anchors.right: parent.right
-                        anchors.rightMargin: 14
+                        anchors.rightMargin: root.calm ? 16 : 14
                         anchors.verticalCenter: parent.verticalCenter
                         visible: item.matches > 0
                         text: String(item.matches)
                         role: "label"
                         font.features: ({ "tnum": 1 })
-                        color: Colors.primary
+                        color: root.calm ? Colors.textOnSurfaceVariant : Colors.primary
                     }
                 }
             }
@@ -448,9 +486,9 @@ FocusScope {
         Column {
             id: page
             x: 28
-            y: 26
+            y: root.calm ? 28 : 26
             width: pane.width - 56
-            spacing: 6
+            spacing: root.calm ? 8 : 6
             transform: Translate {
                 id: shift
             }
@@ -460,7 +498,7 @@ FocusScope {
             // The section's big icon and its name (or what the search found).
             Row {
                 width: parent.width
-                spacing: 14
+                spacing: root.calm ? 16 : 14
 
                 SectionIcon {
                     id: headIcon
@@ -486,7 +524,7 @@ FocusScope {
                     : root.results.total === 0 ? "Nothing matches “" + root.query.trim() + "”. Try a word from a setting's name, like blur, dock or lock."
                     : "Change them right here, or ↑↓ and Enter (or click a group's title) to see one in its place."
                 topPadding: 4
-                bottomPadding: 14
+                bottomPadding: root.calm ? 16 : 14
                 color: Colors.textOnSurfaceVariant
                 wrapMode: Text.Wrap
             }
@@ -503,9 +541,14 @@ FocusScope {
                     required property var modelData
                     required property int index
                     readonly property bool isResult: modelData.refs !== undefined
+                    // Rows can hide (a row's `shown()` false: the shortcuts' filter):
+                    // the first line goes above the first row still shown, and a
+                    // group with none shown goes away. Search matches always show.
+                    readonly property int firstShown: isResult ? 0 : (modelData.rows ?? []).findIndex(r => !r.shown || r.shown())
+                    visible: firstShown >= 0 || (modelData.rows ?? []).length === 0
                     width: page.width
                     spacing: 8
-                    topPadding: index > 0 ? 18 : 0
+                    topPadding: index > 0 ? (root.calm ? 20 : 18) : 0
 
                     function entryFor(ref) {
                         for (let i = 0; i < entries.count; i++) {
@@ -533,16 +576,16 @@ FocusScope {
 
                         Row {
                             id: headingRow
-                            x: 6
+                            x: root.calm ? 8 : 6
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 6
+                            spacing: root.calm ? 8 : 6
 
                             Icon {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: group.isResult
                                 name: group.modelData.icon ?? ""
-                                size: 15
-                                color: Colors.primary
+                                size: root.calm ? Style.iconS : 15
+                                color: root.calm ? Colors.textOnSurfaceVariant : Colors.primary
                             }
                             StyledText {
                                 id: headingText
@@ -551,14 +594,14 @@ FocusScope {
                                 role: "label"
                                 font.underline: heading.enabled && heading.containsMouse
                                 // A match's heading is a link; a section's is a quiet title.
-                                color: group.isResult ? Colors.primary : Colors.textOnSurfaceVariant
+                                color: group.isResult && !root.calm ? Colors.primary : Colors.textOnSurfaceVariant
                             }
                             Icon {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: group.isResult
                                 name: "arrow_forward"
-                                size: 15
-                                color: Colors.primary
+                                size: root.calm ? Style.iconS : 15
+                                color: root.calm ? Colors.textOnSurfaceVariant : Colors.primary
                                 opacity: heading.containsMouse ? 1 : 0
                                 Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                             }
@@ -568,8 +611,9 @@ FocusScope {
                     Glass {
                         width: parent.width
                         height: rows.implicitHeight
-                        radius: Style.settingsCardRadius
-                        color: Style.alpha(Colors.surfaceContainer, Style.settingsCardOpacity)
+                        radius: root.cardRadius
+                        color: Style.dots ? "transparent" : Style.alpha(Colors.surfaceContainer, Style.settingsCardOpacity)
+                        border.width: Style.dots ? 0 : Style.islandBorderWidth
 
                         Column {
                             id: rows
@@ -592,6 +636,7 @@ FocusScope {
 
                                     width: rows.width
                                     height: line.height + settingRow.height
+                                    visible: group.isResult || !modelData.shown || modelData.shown()
 
                                     onFlashingChanged: if (flashing) flash.restart()
                                     Component.onCompleted: if (flashing) flash.restart()
@@ -605,19 +650,19 @@ FocusScope {
 
                                     Rectangle {
                                         id: line
-                                        x: 18
-                                        width: parent.width - 36
-                                        height: entry.index > 0 ? 1 : 0
-                                        visible: entry.index > 0
-                                        color: Style.alpha(Colors.textOnSurface, 0.08)
+                                        x: root.calm ? 16 : 18
+                                        width: parent.width - x * 2
+                                        height: entry.index > group.firstShown ? 1 : 0
+                                        visible: entry.index > group.firstShown
+                                        color: Style.dots ? Style.dotLine : Style.alpha(Colors.textOnSurface, 0.08)
                                     }
                                     Rectangle {
                                         x: 4
                                         y: line.height + 3
                                         width: parent.width - 8
                                         height: settingRow.height - 6
-                                        radius: Style.inner(Style.settingsCardRadius, 4)
-                                        color: Colors.primary
+                                        radius: Style.inner(root.cardRadius, 4)
+                                        color: root.calm ? Colors.textOnSurface : Colors.primary
                                         opacity: Math.max(entry.glow, entry.picked ? 0.1 : 0)
                                         visible: opacity > 0.005
                                     }
@@ -634,6 +679,16 @@ FocusScope {
                 }
             }
         }
+    }
+
+    // ---- Keep the new display settings? (settingsDisplays; DisplayKeepBar.qml) ----------
+    Loader {
+        anchors.horizontalCenter: pane.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+        width: Math.min(560, pane.width - 32)
+        active: Style.settingsDisplays
+        sourceComponent: DisplayKeepBar {}
     }
 
     // Changing section: the old one fades up and out, the new one comes in.

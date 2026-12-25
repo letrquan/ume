@@ -26,12 +26,41 @@ Item {
         anchors.fill: parent
         anchors.margins: 4
         radius: 20
-        color: Style.alpha(Colors.primary, 0.16)
+        visible: !Style.dots
+        color: Style.launcherCalm ? Style.alpha(Colors.textOnSurface, Style.fillHover) : Style.alpha(Colors.primary, 0.16)
         opacity: root.selected ? 1 : 0
         scale: root.selected ? 1 : 0.92
         Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         Behavior on scale {
             NumberAnimation { duration: Motion.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.fastSpatial }
+        }
+    }
+
+    // Dots: the picked app stands on a white circle, like a button that's on.
+    Rectangle {
+        visible: Style.dots && opacity > 0.01
+        anchors.centerIn: icon
+        width: root.iconSize + 8
+        height: width
+        radius: width / 2
+        color: Colors.primary
+        opacity: root.selected ? 1 : 0
+        scale: (root.selected ? 1 : 0.8) * icon.scale
+        Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+        Behavior on scale {
+            NumberAnimation { duration: Motion.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.fastSpatial }
+        }
+    }
+
+    // Press physics (Style.pressPhysics): the icon sinks in on springs
+    // (Motion.press*) and bounces back.
+    // (Made on the first press: Motion.pressSpring.)
+    property SpringValue pressSpring: null
+    Connections {
+        target: tap
+        function onPressedChanged() {
+            if (tap.pressed && Style.pressPhysics && !root.pressSpring)
+                root.pressSpring = Motion.pressSpring(root, () => tap.pressed, () => Motion.pressDepth(icon.width, icon.height));
         }
     }
 
@@ -43,15 +72,20 @@ Item {
         height: root.iconSize
         source: root.modelData.icon
         name: root.modelData.title
-        scale: tap.pressed ? 0.88 : 1
+        appId: root.modelData.entry?.id ?? ""
+        categories: root.modelData.entry?.categories ?? []
+        monoFill: 0.6
+        monoColor: root.selected ? Colors.textOnPrimary : Colors.textOnSurface
+        scale: Style.pressPhysics ? (root.pressSpring?.value ?? 1) : tap.pressed ? 0.88 : 1
         Behavior on scale {
+            enabled: !Style.pressPhysics
             NumberAnimation { duration: Motion.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.fastSpatial }
         }
     }
 
     StyledText {
         anchors.top: icon.bottom
-        anchors.topMargin: 6
+        anchors.topMargin: Style.dots ? 8 : 6
         x: 6
         width: parent.width - 12
         horizontalAlignment: Text.AlignHCenter
@@ -62,7 +96,8 @@ Item {
         wrapMode: Text.Wrap
         maximumLineCount: 2
         elide: Text.ElideRight
-        color: root.selected ? Colors.primary : Colors.textOnSurface
+        color: Style.dots ? (root.selected ? Colors.textOnSurface : Colors.textOnSurfaceVariant)
+             : root.selected && !Style.launcherCalm ? Colors.primary : Colors.textOnSurface
         Behavior on color { ColorAnimation { duration: Motion.fast } }
     }
 

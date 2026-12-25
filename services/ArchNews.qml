@@ -39,10 +39,17 @@ Singleton {
 
     // At check time and when the panel opens: the last upgrade again (it
     // moves after each one), and the feed if it's old.
+    property bool cacheDirEnsured: false
     function refresh() {
         readUpgrade();
         if (!Style.updatesNews || fetching || Date.now() - fetchedAt < maxAge)
             return;
+        if (!cacheDirEnsured) {
+            cacheDirEnsured = true;
+            const d = cachePath.substring(0, cachePath.lastIndexOf("/"));
+            if (d !== "")
+                Quickshell.execDetached(["mkdir", "-p", d]);
+        }
         fetching = true;
         feed.running = true;
     }
@@ -158,7 +165,7 @@ Singleton {
     // ---- Kept between starts ---------------------------------------------------------------
     FileView {
         id: cache
-        path: root.cachePath
+        path: Style.updatesNews ? root.cachePath : ""
         atomicWrites: true
         printErrors: false
         onLoaded: {
@@ -171,5 +178,4 @@ Singleton {
             } catch (e) {}
         }
     }
-    Component.onCompleted: Quickshell.execDetached(["mkdir", "-p", cachePath.substring(0, cachePath.lastIndexOf("/"))])
 }

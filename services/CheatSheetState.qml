@@ -9,6 +9,8 @@ import "binds.js" as Binds
 // mango's config each time it opens (following its `source=` lines, so it
 // also has binds.conf and shell.conf), grouped by the "# === Apps ==="
 // headers, with the comment above a bind as its words (services/binds.js).
+// services/Shortcuts.qml reads them (one reader for the bar's tips, this and
+// Settings › Keyboard shortcuts).
 // Its window only exists while open (plus the fade out).
 //
 // MINE_BINDS_CONFIG (tests): another mango config.conf to read.
@@ -19,8 +21,8 @@ Singleton {
     property bool mapped: false
 
     // [{ title, rows: [{ combos, desc, search }] }]; see binds.js.
-    property var groups: []
-    property bool loaded: false
+    readonly property var groups: Shortcuts.sheet
+    readonly property bool loaded: Shortcuts.loaded
     readonly property int count: groups.reduce((n, g) => n + g.rows.length, 0)
 
     // Only the rows with every word of `query` (in their words or keys).
@@ -28,8 +30,7 @@ Singleton {
         return Binds.filter(groups, query);
     }
 
-    readonly property string configPath: Quickshell.env("MINE_BINDS_CONFIG")
-        || (Quickshell.env("HOME") + "/.config/mango/config.conf")
+    readonly property string configPath: Shortcuts.configPath
 
     function toggle() {
         if (open)
@@ -58,19 +59,7 @@ Singleton {
 
     // Read again each time: binds change while you tweak mango.
     function reload() {
-        if (!reader.running)
-            reader.running = true;
-    }
-
-    Process {
-        id: reader
-        command: ["sh", Quickshell.shellDir + "/scripts/mango-binds.sh", root.configPath]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                root.groups = Binds.parse(text);
-                root.loaded = true;
-            }
-        }
+        Shortcuts.load();
     }
 
     Timer {

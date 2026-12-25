@@ -81,7 +81,13 @@ print(sys.argv[3] if v is None else (str(v).lower() if isinstance(v, bool) else 
 }
 
 if [ "${1:-}" = idle ]; then
-    if [ "$(timeout 2 qs ipc -c mine call idle ping 2>/dev/null)" = pong ]; then
+    ipc_sock=${MINE_IPC_SOCKET:-$run/qs-${MINE_CONFIG:-mine}.sock}
+    ans=""
+    if [ -S "$ipc_sock" ] && command -v socat >/dev/null 2>&1; then
+        ans=$(timeout -k 1 2 socat -t 2 -T 2 - "UNIX-CONNECT:$ipc_sock,shut-none" <<<'idle ping' 2>/dev/null)
+    fi
+    if [ "$ans" = pong ] || { { [ "$ans" = no ] || [ ! -S "$ipc_sock" ] || ! command -v socat >/dev/null 2>&1; } \
+        && [ "$(timeout 2 qs ipc -c "${MINE_CONFIG:-mine}" call idle ping 2>/dev/null)" = pong ]; }; then
         exit 0
     fi
     log "idle: the shell doesn't answer, locking"

@@ -123,7 +123,7 @@ PanelWindow {
         origin: root.origin
         // Whose password polkit wants: the identity it picked (the first
         // admin it lists, not always you), by login name (the full name is
-        // free text, any account could be called "root" there).
+        // free text, any account could be called "user" there).
         userName: root.flow?.selectedIdentity?.string ?? ""
         prompt: root.flow?.inputPrompt ?? ""
         visibleText: root.flow?.responseVisible ?? false

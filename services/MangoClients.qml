@@ -40,6 +40,16 @@ Singleton {
     // mango's list has come in at least once since the watcher started
     // (an empty `clients` before that means "not known yet", not "none").
     property bool listed: false
+    // Where the tiled windows are: [{ monitor, tags, x, y, width, height }]
+    // (floating ones move with every drag, they aren't in it). For the dots
+    // desktop, which stops counting under them (dots/CardsWindow.qml).
+    // Currently focused window: { id, pid, appId, monitor, fullscreen } or null
+    // (updated cheaply from the same stream so Fullscreen & ScreenTime don't
+    // need separate `mmsg` processes).
+    property var focusedClient: null
+    property string focusedKey: ""
+    property var tiles: []
+    property string tilesKey: ""
     property string lastKey: ""
     property string lastLine: ""
 
@@ -65,11 +75,33 @@ Singleton {
             console.warn("mango: can't read clients", line.substring(0, 80));
             return;
         }
+        const raw = list;
+        const foc = raw.find(c => c.is_focused) ?? null;
+        const fKey = foc ? (foc.id + "|" + (foc.pid ?? -1) + "|" + (foc.appid ?? "") + "|" + (foc.monitor ?? "") + "|" + (foc.is_fullscreen === true ? 1 : 0)) : "";
+        if (fKey !== focusedKey) {
+            focusedKey = fKey;
+            focusedClient = foc ? {
+                id: foc.id,
+                pid: Number(foc.pid) || -1,
+                appId: foc.appid ?? "",
+                monitor: foc.monitor ?? "",
+                fullscreen: foc.is_fullscreen === true
+            } : null;
+        }
         // Scratchpads and windows on every workspace (picture in picture)
         // don't belong to one workspace.
-        list = list.filter(c => c.appid && !c.is_scratchpad && !c.is_namedscratchpad && !c.is_global)
-                   .sort((a, b) => a.id - b.id);
+        list = raw.filter(c => c.appid && !c.is_scratchpad && !c.is_namedscratchpad && !c.is_global)
+                  .sort((a, b) => a.id - b.id);
         listed = true;
+        if (Style.dots) {
+            const flat = list.filter(c => !c.is_floating && !c.is_minimized)
+                             .map(c => ({ monitor: c.monitor, tags: c.tags, x: c.x, y: c.y, width: c.width, height: c.height }));
+            const at = JSON.stringify(flat);
+            if (at !== tilesKey) {
+                tilesKey = at;
+                tiles = flat;
+            }
+        }
         const key = list.map(c => c.id + c.appid + c.monitor + c.tags.join(",")).join("|");
         if (key === lastKey)
             return;
@@ -77,26 +109,42 @@ Singleton {
         clients = list.filter(c => (c.tags?.length ?? 0) > 0)
                       .map(c => ({ id: c.id, pid: c.pid ?? -1, appId: c.appid, monitor: c.monitor ?? "", tag: c.tags[0] }));
 
-        const out = {};
-        for (const c of list) {
-            const mon = out[c.monitor] ?? (out[c.monitor] = {});
-            for (const tag of c.tags) {
-                const here = mon[tag] ?? (mon[tag] = []);
-                if (!here.some(a => a.appId === c.appid))
-                    here.push({ appId: c.appid, icon: iconFor(c.appid) });
+        // Only look up workspace app icons when the bar's slot style actually displays them.
+        if (Style.workspaceIcons && Style.workspaceStyle !== "dots") {
+            const out = {};
+            for (const c of list) {
+                const mon = out[c.monitor] ?? (out[c.monitor] = {});
+                for (const tag of c.tags) {
+                    const here = mon[tag] ?? (mon[tag] = []);
+                    if (!here.some(a => a.appId === c.appid))
+                        here.push({ appId: c.appid, icon: iconFor(c.appid) });
+                }
             }
+            apps = out;
+        } else if (Object.keys(apps).length > 0) {
+            apps = {};
         }
-        apps = out;
     }
 
     // Look the icons up again once the app list has loaded (the first line
-    // can come before it).
+    // can come before it). Only needed when workspace slot icons are active.
     Connections {
         target: DesktopEntries.applications
         function onValuesChanged() {
+            if (!Style.workspaceIcons || Style.workspaceStyle === "dots")
+                return;
             root.lastKey = "";
             if (root.lastLine !== "")
                 root.read(root.lastLine);
+        }
+    }
+    Connections {
+        target: Style
+        function onWorkspaceStyleChanged() {
+            if (Style.workspaceIcons && Style.workspaceStyle !== "dots" && root.lastLine !== "") {
+                root.lastKey = "";
+                root.read(root.lastLine);
+            }
         }
     }
 
@@ -123,6 +171,10 @@ Singleton {
         if (!active) {
             apps = {};
             clients = [];
+            focusedClient = null;
+            focusedKey = "";
+            tiles = [];
+            tilesKey = "";
             listed = false;
             lastKey = "";
             lastLine = "";

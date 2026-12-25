@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.common
+import "terminals.js" as Terminals
 
 // Clipboard history, kept by cliphist (~/.cache/cliphist/db, also has your
 // older history). While the shell runs, everything you copy (text and
@@ -29,9 +30,8 @@ Singleton {
     property var entries: []
     property bool loading: false
 
-    // Apps that paste with Ctrl+Shift+V.
-    readonly property var terminals: ["foot", "footclient", "com.mitchellh.ghostty", "kitty", "Alacritty", "alacritty",
-                                      "org.wezfurlong.wezterm", "org.kde.konsole", "org.gnome.Terminal", "org.gnome.Console", "xterm"]
+    // Apps that paste with Ctrl+Shift+V (services/terminals.js).
+    readonly property var terminals: Terminals.list
 
     function refresh() {
         if (lister.running)
@@ -41,6 +41,13 @@ Singleton {
     }
 
     // Copy it back; then (pasteInto set) paste it into that app.
+    // Text is pasted once the clipboard really holds it (half a second at
+    // most), and every paste adds one line to pasteLog: when, which entry,
+    // into which app, and whether the clipboard held that entry when the
+    // keys went out (never what it is). A wrong paste whose line says
+    // held=yes was the app pasting something it kept from before.
+    readonly property string pasteLog: Quickshell.env("MINE_CLIP_PASTE_LOG") || (Quickshell.env("HOME") + "/.local/state/mine-shell/clip-paste.log")
+
     function use(entry, paste) {
         if (!/^\d+$/.test(entry.id))
             return;
@@ -51,11 +58,32 @@ Singleton {
         }
         // Copying an old one back isn't news for the live activity.
         Activities.expectCopy();
-        const keys = terminals.includes(app) ? "-M ctrl -M shift v -m shift -m ctrl" : "-M ctrl v -m ctrl";
-        // Wait for the history to close and the app to get the keyboard back.
-        const pasteCmd = paste && Style.clipAutoPaste ? " && sleep 0.25 && wtype " + keys : "";
-        Quickshell.execDetached(["sh", "-c", "cliphist decode " + entry.id + " | wl-copy" + pasteCmd]);
+        if (!(paste && Style.clipAutoPaste)) {
+            Quickshell.execDetached(["sh", "-c", 'cliphist decode "$1" | wl-copy', "use", entry.id]);
+            return;
+        }
+        // $1 id, $2 the app, $3 "1" for a picture, $4 the log.
+        Quickshell.execDetached(["sh", "-c", pasteScript + "wtype " + Terminals.pasteKeys(app) + "\n" + pasteLogLine,
+            "use", entry.id, app, entry.image ? "1" : "", pasteLog]);
     }
+    readonly property string pasteScript: 'cliphist decode "$1" | wl-copy || exit 1
+held=picture
+if [ -z "$3" ]; then
+    want=$(cliphist decode "$1" | cksum)
+    i=0
+    until [ "$(wl-paste -n 2>/dev/null | cksum)" = "$want" ] || [ $i -ge 10 ]; do
+        sleep 0.05; i=$((i + 1))
+    done
+fi
+# Wait for the history to close and the app to get the keyboard back.
+sleep 0.25
+if [ -z "$3" ]; then
+    if [ "$(wl-paste -n 2>/dev/null | cksum)" = "$want" ]; then held=yes; else held=no; fi
+fi
+'
+    readonly property string pasteLogLine: 'mkdir -p -- "${4%/*}"
+printf "%s id=%s into=%s held=%s\\n" "$(date "+%F %T.%3N")" "$1" "${2:-?}" "$held" >> "$4"
+[ "$(wc -l < "$4")" -le 400 ] || { tail -n 200 -- "$4" > "$4.new" && mv -f -- "$4.new" "$4"; }'
 
     function remove(entry) {
         if (!/^\d+$/.test(entry.id))

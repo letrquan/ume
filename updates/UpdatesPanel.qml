@@ -28,8 +28,13 @@ import qs.services
 // When it's done: what it did, restart hints, the .pacnew files pacman
 // left; failures with the error and "Finish in terminal".
 // Plain QtQuick + services, so it can be previewed.
+// Style.panelCalm: corners radiusL, 12 px in, so the rows get radiusS; grey
+// notes, chips and buttons (the accent stays on Update and the progress),
+// symbols on the scale.
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     // The item it grows out of, in this item's (the screen's) coordinates;
     // empty: the top right corner (opened over IPC without the item).
@@ -117,7 +122,7 @@ Item {
     readonly property real toX: Math.max(Style.marginEdge,
         Math.min(width - toWidth - Style.marginEdge, origin.x + origin.width / 2 - toWidth / 2))
     readonly property real toY: Style.barBottom + Style.osdGap
-    readonly property int pad: 14
+    readonly property int pad: calm ? 12 : 14
     readonly property int gap: 10
     // Never past the screen (the dock's room kept): the lists scroll.
     readonly property real maxHeight: Math.max(260, height - toY - 72)
@@ -184,8 +189,8 @@ Item {
 
         Glass {
             anchors.fill: parent
-            radius: root.lerp(root.origin.height / 2, Style.radiusPopup)
-            color: Style.alpha(Colors.surfaceContainer, root.lerp(Style.islandOpacity, Style.ccOpacity))
+            radius: root.lerp(root.origin.height / 2, root.calm ? Style.radiusL : Style.radiusPopup)
+            color: Style.pane(root.lerp(Style.islandOpacity, Style.ccOpacity))
         }
 
         // The content: clipped to the card, slides in near the end of the
@@ -368,7 +373,7 @@ Item {
                             Icon {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 name: "check_circle"
-                                size: 26
+                                size: root.calm ? Style.iconL : 26
                                 color: Colors.textOnSurfaceVariant
                             }
                             StyledText {
@@ -399,14 +404,14 @@ Item {
                                 width: chip.implicitWidth + 18
                                 height: 26
                                 radius: 13
-                                color: Style.alpha(Colors.primary, 0.16)
+                                color: root.calm ? Style.alpha(Colors.textOnSurface, Style.fillHover) : Style.alpha(Colors.primary, 0.16)
 
                                 StyledText {
                                     id: chip
                                     anchors.centerIn: parent
                                     text: parent.modelData
                                     role: "label"
-                                    color: Colors.primary
+                                    color: root.calm ? Colors.textOnSurface : Colors.primary
                                 }
                             }
                         }
@@ -449,7 +454,7 @@ Item {
                             y: 4
                             name: UpdateRun.result === "ok" ? "check_circle"
                                 : UpdateRun.result === "needsYou" ? "front_hand" : "error"
-                            size: 26
+                            size: root.calm ? Style.iconL : 26
                             color: UpdateRun.result === "ok" ? Colors.primary : Colors.error
                         }
                         Column {
@@ -609,7 +614,7 @@ Item {
     // ---- Small parts --------------------------------------------------------------------------
     // A small grey section title, like macOS menus.
     component SectionLabel: StyledText {
-        leftPadding: 6
+        leftPadding: Style.panelCalm ? 8 : 6
         topPadding: 4
         role: "label"
         color: Colors.textOnSurfaceVariant
@@ -626,14 +631,14 @@ Item {
 
         width: parent?.width ?? 0
         height: noteRow.implicitHeight + 16
-        radius: 12
+        radius: Style.panelCalm ? Style.radiusS : 12
         color: tone === "warn" ? Style.alpha(Colors.error, 0.16)
-             : tone === "accent" ? Style.alpha(Colors.primary, 0.14)
-             : Style.alpha(Colors.textOnSurface, 0.06)
+             : tone === "accent" ? Style.alpha(Style.panelCalm ? Colors.textOnSurface : Colors.primary, Style.panelCalm ? Style.fillHover : 0.14)
+             : Style.alpha(Colors.textOnSurface, Style.panelCalm ? Style.fillRest : 0.06)
 
         Row {
             id: noteRow
-            x: 10
+            x: Style.panelCalm ? 12 : 10
             y: 8
             width: parent.width - 20
             spacing: 8
@@ -641,8 +646,8 @@ Item {
             Icon {
                 id: noteIcon
                 name: note.icon
-                size: 18
-                color: note.tone === "warn" ? Colors.error : note.tone === "accent" ? Colors.primary : Colors.textOnSurfaceVariant
+                size: Style.panelCalm ? Style.iconM : 18
+                color: note.tone === "warn" ? Colors.error : note.tone === "accent" ? (Style.panelCalm ? Colors.textOnSurface : Colors.primary) : Colors.textOnSurfaceVariant
             }
             Column {
                 width: noteRow.width - noteIcon.width - noteRow.spacing
@@ -690,9 +695,10 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 8
+                radius: Style.panelCalm ? Style.radiusS : 8
                 color: Colors.textOnSurface
-                opacity: groupHeader.pressed ? Style.pressTint : groupHeader.containsMouse ? Style.hoverTint : 0
+                opacity: Style.panelCalm ? Style.hoverFill(groupHeader.containsMouse, groupHeader.pressed)
+                    : groupHeader.pressed ? Style.pressTint : groupHeader.containsMouse ? Style.hoverTint : 0
                 Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             }
             Icon {
@@ -700,7 +706,7 @@ Item {
                 x: 4
                 anchors.verticalCenter: parent.verticalCenter
                 name: "chevron_right"
-                size: 18
+                size: Style.panelCalm ? Style.iconM : 18
                 color: Colors.textOnSurfaceVariant
                 rotation: group.unfolded ? 90 : 0
                 Behavior on rotation { NumberAnimation { duration: Motion.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasizedDecel } }
@@ -780,9 +786,10 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            radius: 8
+            radius: Style.panelCalm ? Style.radiusS : 8
             color: Colors.textOnSurface
-            opacity: news.pressed ? Style.pressTint : news.containsMouse ? Style.hoverTint : 0
+            opacity: Style.panelCalm ? Style.hoverFill(news.containsMouse, news.pressed)
+                : news.pressed ? Style.pressTint : news.containsMouse ? Style.hoverTint : 0
             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
         Icon {
@@ -790,8 +797,8 @@ Item {
             x: 6
             y: 6
             name: "newspaper"
-            size: 18
-            color: Colors.primary
+            size: Style.panelCalm ? Style.iconM : 18
+            color: Style.panelCalm ? Colors.textOnSurfaceVariant : Colors.primary
         }
         Column {
             id: newsText
@@ -904,7 +911,8 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: height / 2
-            color: button.filled ? Colors.primary : Style.alpha(Colors.textOnSurface, 0.08)
+            color: button.filled ? Colors.primary
+                : Style.alpha(Colors.textOnSurface, Style.panelCalm ? Style.fill(button.containsMouse, button.pressed) : 0.08)
             scale: button.pressed ? 0.94 : 1
             Behavior on scale {
                 NumberAnimation { duration: Motion.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.fastSpatial }
@@ -914,7 +922,7 @@ Item {
                 anchors.fill: parent
                 radius: parent.radius
                 color: button.filled ? Colors.textOnPrimary : Colors.textOnSurface
-                opacity: button.pressed ? Style.pressTint : button.containsMouse ? Style.hoverTint : 0
+                opacity: Style.panelCalm && !button.filled ? 0 : button.pressed ? Style.pressTint : button.containsMouse ? Style.hoverTint : 0
                 Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             }
         }
@@ -943,8 +951,9 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: height / 2
-            color: Colors.primary
-            opacity: tb.pressed ? Style.pressTint : tb.containsMouse ? Style.hoverTint : 0
+            color: Style.panelCalm ? Colors.textOnSurface : Colors.primary
+            opacity: Style.panelCalm ? Style.hoverFill(tb.containsMouse, tb.pressed)
+                : tb.pressed ? Style.pressTint : tb.containsMouse ? Style.hoverTint : 0
             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
         Row {
@@ -956,14 +965,14 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: tb.icon !== ""
                 name: tb.icon
-                size: 15
-                color: Colors.primary
+                size: Style.panelCalm ? Style.iconS : 15
+                color: Style.panelCalm ? Colors.textOnSurface : Colors.primary
             }
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
                 text: tb.text
                 role: "label"
-                color: Colors.primary
+                color: Style.panelCalm ? Colors.textOnSurface : Colors.primary
             }
         }
     }
@@ -983,14 +992,15 @@ Item {
             anchors.fill: parent
             radius: width / 2
             color: Colors.textOnSurface
-            opacity: rb.pressed ? Style.pressTint : rb.containsMouse ? Style.hoverTint : 0
+            opacity: Style.panelCalm ? Style.hoverFill(rb.containsMouse, rb.pressed)
+                : rb.pressed ? Style.pressTint : rb.containsMouse ? Style.hoverTint : 0
             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
         Icon {
             id: rbIcon
             anchors.centerIn: parent
             name: rb.icon
-            size: 18
+            size: Style.panelCalm ? Style.iconM : 18
             color: Colors.textOnSurfaceVariant
             RotationAnimation on rotation {
                 running: rb.spinning

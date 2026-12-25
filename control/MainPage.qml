@@ -5,18 +5,46 @@ import Quickshell.Services.UPower
 import qs.common
 import qs.services
 
-// The first page: four tiles, the three sliders (and a volume per app),
+// The first page: the tiles, the three sliders (and a volume per app),
 // what's playing, and the battery with lock / settings / power.
+// Style.ccLayout "modules" (control/Modules.qml): the connection block and
+// night light / dark mode first, brightness and sound, the music, the other
+// switches as circles, quiet rows, and one-shot actions by lock / settings
+// / power (with ✎ for Edit, which shows the tiles as a grid again).
 Column {
     id: root
 
     spacing: 10
 
+    readonly property bool modules: Style.ccModules && !ControlState.editing
+
+    // A part that's only there in one layout (or has nothing to show): no
+    // gap for it otherwise. (Its height, not its visibility: a hidden
+    // loader hides what it holds, which would keep it hidden.)
+    component Part: Loader {
+        visible: active && item !== null && item.implicitHeight > 0
+    }
+
     // ---- Tiles (ctl): the ones in Style.controlTiles, in its order, with Edit
     // under them. Each tile lives in control/ControlTiles.qml (to add one: a
     // block there); control/TileGrid.qml lays them out and edits them.
-    TileGrid {
+    Part {
         width: parent.width
+        active: !root.modules
+        sourceComponent: TileGrid {}
+    }
+    Part {
+        width: parent.width
+        active: root.modules
+        sourceComponent: Modules { part: "top" }
+    }
+
+    // Brightness first in the modules layout (as on a Mac); after the
+    // sound in the tiles one.
+    Part {
+        width: parent.width
+        active: root.modules && Brightness.ready
+        sourceComponent: BrightnessRow {}
     }
 
     // Sound: speaker, then mic; the arrow opens the device lists.
@@ -55,12 +83,17 @@ Column {
         onIconClicked: ControlState.toggleMute(ControlState.source)
     }
 
+    Part {
+        width: parent.width
+        active: !root.modules && Brightness.ready
+        sourceComponent: BrightnessRow {}
+    }
+
     // Brightness; the A beside it (where the speaker row has its arrow)
     // turns auto brightness on and off: lit while on.
-    Row {
-        width: parent.width
+    component BrightnessRow: Row {
+        width: parent?.width ?? 0
         spacing: 6
-        visible: Brightness.ready
 
         LevelSlider {
             width: parent.width - 44
@@ -85,8 +118,20 @@ Column {
         width: parent.width
     }
 
+    Part {
+        width: parent.width
+        active: root.modules
+        sourceComponent: Modules { part: "rounds" }
+    }
+    Part {
+        width: parent.width
+        active: root.modules
+        sourceComponent: Modules { part: "notices" }
+    }
+
     // Battery, then lock / settings / power.
     Item {
+        id: footer
         width: parent.width
         height: 36
 
@@ -109,6 +154,9 @@ Column {
             }
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
+                // Short of room (the modules layout's icons): it shortens.
+                width: Math.min(implicitWidth, footer.width - icons.width - 40)
+                elide: Text.ElideRight
                 readonly property int h: Math.floor(parent.seconds / 3600)
                 readonly property int m: Math.round((parent.seconds % 3600) / 60)
                 text: Math.round(parent.battery.percentage * 100) + "%"
@@ -119,10 +167,35 @@ Column {
         }
 
         Row {
+            id: icons
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
+            // Modules layout: screenshot, record, System…, then Edit.
+            Part {
+                anchors.verticalCenter: parent.verticalCenter
+                active: root.modules
+                sourceComponent: Modules { part: "actions" }
+            }
+            Clickable {
+                visible: root.modules
+                onClicked: ControlState.editing = true
+                Icon { name: "edit"; size: 18; color: Colors.textOnSurfaceVariant }
+            }
+            // ---- Notifications (springs: Style.motionFromSource) ----
+            // The control center covers the bar's bell, so the list is here
+            // too: the card turns into the notification center (MorphSwap).
+            Clickable {
+                visible: Style.motionFromSource
+                onClicked: {
+                    MorphSwap.begin();
+                    ControlState.close();
+                    Notifs.setCenter(true);
+                    MorphSwap.end();
+                }
+                Icon { name: Notifs.unread > 0 && !Notifs.dnd ? "notifications_unread" : "notifications"; size: 19 }
+            }
             Clickable {
                 onClicked: {
                     ControlState.close();

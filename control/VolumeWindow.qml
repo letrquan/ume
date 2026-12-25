@@ -35,7 +35,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "mine-volume"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: VolumeState.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (VolumeState.open && !popup.deferKeys) || popup.keepKeys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // While open the whole screen takes clicks (outside = close); while
     // shrinking back, clicks already go to your windows.

@@ -374,6 +374,13 @@ Item {
         anchors.fill: parent
         color: "black"
         opacity: Style.overviewDim * root.t
+        visible: !Style.dots
+    }
+    Loader {
+        anchors.fill: parent
+        active: Style.dots
+        opacity: root.t
+        sourceComponent: DotGround {}
     }
     // A click on nothing closes it.
     MouseArea {
@@ -465,7 +472,7 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: 8
-            color: Style.alpha(Colors.surfaceContainer, 0.95)
+            color: Style.pane(0.95)
 
             AppIcon {
                 readonly property var c: ghost.visible ? OverviewState.byId[root.hiddenId] : null
@@ -517,7 +524,7 @@ Item {
         Glass {
             anchors.fill: parent
             radius: 23
-            color: Style.alpha(Colors.surfaceContainer, 0.82)
+            color: Style.pane(0.82)
         }
 
         Row {

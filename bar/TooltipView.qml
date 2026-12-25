@@ -7,7 +7,7 @@ import qs.services
 //
 //      ( ◉ 1 2 · · | title )   ( 09:41 Sun 18 Oct )   ( ᯤ 🔊 70% ▮38 )
 //                                                       ╭──────────────────╮
-//                                                       │ Home Wi-Fi   72% │
+//                                                       │ Hoa Mai 2.4  72% │
 //                                                       ╰──────────────────╯
 //
 // mango blurs this layer, and its blur can't fade, so the glass never
@@ -97,7 +97,7 @@ Item {
         height: root.pillHeight * root.t
         visible: height > 0.5
         radius: Math.min(height / 2, 14)
-        color: Style.alpha(Colors.surfaceContainer, Style.tooltipOpacity)
+        color: Style.pane(Style.tooltipOpacity)
         clip: true
 
         Column {

@@ -8,6 +8,8 @@ import qs.services
 // A red badge with the app's unread count (or a dot when it asks for
 // attention) and a thin progress bar, from services/Badges.qml.
 // "|" is the thin divider between pinned and running-only apps.
+// Files dragged onto it (Style.dockDrop) open with the app, if it takes
+// files: the icon lifts a little and the label says "Open with <app>".
 Item {
     id: root
 
@@ -27,6 +29,14 @@ Item {
     }
     readonly property real size: divider ? 0 : Style.dockIconSize * view.scaleFor(index)
     readonly property bool hovered: pointer.containsMouse
+    // Files can be dropped on it (its desktop entry takes them), and some are
+    // over it right now.
+    readonly property bool takesFiles: !divider && Style.dockDrop && DockState.canOpenFiles(item?.entry)
+    readonly property bool dropping: fileDrop.containsDrag
+    property real dropLift: dropping ? -Math.round(Style.dockIconSize * 0.22) : 0
+    Behavior on dropLift {
+        NumberAnimation { duration: Motion.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.fastSpatial }
+    }
 
     width: divider ? view.dividerWidth : size
     height: view.rowHeight
@@ -38,12 +48,12 @@ Item {
 
     // ---- Divider ---------------------------------------------------------------------
     Rectangle {
-        visible: root.divider && !Style.dockDark
+        visible: root.divider && (!Style.dockDark || Style.dots)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: (Style.dockIconSize - height) / 2
         width: 1
         height: Style.dockIconSize * 0.7
-        color: Style.alpha(Colors.textOnSurface, 0.18)
+        color: Style.dots ? Colors.outlineVariant : Style.alpha(Colors.textOnSurface, 0.18)
     }
 
     // ---- Icon ------------------------------------------------------------------------
@@ -58,15 +68,41 @@ Item {
         height: root.size
         source: root.divider ? "" : DockState.iconFor(root.item)
         name: root.item?.entry?.name ?? root.item?.appId ?? ""
+        appId: root.divider ? "" : root.item?.entry?.id ?? root.item?.appId ?? ""
+        categories: root.item?.entry?.categories ?? []
+        monoFill: 1
+        monoAt: Style.dockIconSize
+        tiled: Style.dots ? false : Style.appIconStyle !== "plain"
+        // Dots: an app that isn't running rests in the background.
+        opacity: Style.dots && root.windows === 0 && !root.hovered && !root.dropping ? 0.5 : 1
+        Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         sourceSize: Qt.size(Style.dockIconSize * Style.dockMagnify * 2, Style.dockIconSize * Style.dockMagnify * 2)
         mipmap: true
-        transform: Translate {
-            id: lift
-        }
-        scale: pointer.pressed ? 0.9 : 1
+        transform: [
+            Translate {
+                id: lift
+            },
+            Translate {
+                y: root.dropLift
+            }
+        ]
+        scale: Style.pressPhysics ? (root.pressSpring?.value ?? 1) : pointer.pressed ? 0.9 : 1
 
         Behavior on scale {
+            enabled: !Style.pressPhysics
             NumberAnimation { duration: Motion.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.fastSpatial }
+        }
+    }
+
+    // Press physics (Style.pressPhysics): the icon sinks in on springs
+    // (Motion.press*) and bounces back.
+    // (Made on the first press: Motion.pressSpring.)
+    property SpringValue pressSpring: null
+    Connections {
+        target: pointer
+        function onPressedChanged() {
+            if (pointer.pressed && Style.pressPhysics && !root.pressSpring)
+                root.pressSpring = Motion.pressSpring(root, () => pointer.pressed, () => Motion.pressDepth(icon.width, icon.height));
         }
     }
 
@@ -90,7 +126,7 @@ Item {
         anchors.bottom: icon.bottom
         width: Style.dockIconSize
         height: Style.dockIconSize
-        transform: Translate { y: lift.y }
+        transform: Translate { y: lift.y + root.dropLift }
 
         Item {
             anchors.fill: parent
@@ -109,9 +145,10 @@ Item {
                 radius: height / 2
                 x: parent.width - width * (dot ? 0.85 : 0.7)
                 y: -height * (dot ? 0.15 : 0.3)
-                color: Colors.error
-                border.width: 1.5
-                border.color: Style.dockDark ? Colors.surfaceContainerLowest : Style.alpha(Colors.surfaceContainer, 0.9)
+                // Dots: white (red is only for what plays).
+                color: Style.dots ? Colors.primary : Colors.error
+                border.width: Style.dots ? 2 : 1.5
+                border.color: Style.dots ? Colors.surface : Style.dockDark ? Colors.surfaceContainerLowest : Style.alpha(Colors.surfaceContainer, 0.9)
                 visible: scale > 0.01
                 scale: shows ? 1 : 0
 
@@ -127,7 +164,7 @@ Item {
                     role: "micro"
                     weight: 750
                     font.features: ({ "tnum": 1 })
-                    color: Colors.textOnError
+                    color: Style.dots ? Colors.textOnPrimary : Colors.textOnError
                 }
             }
 
@@ -163,7 +200,7 @@ Item {
         visible: Style.dockRunningDots && !root.divider && root.windows > 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.bottom
-        anchors.topMargin: 2
+        anchors.topMargin: Style.dots ? 8 : 2
         spacing: 3
 
         Repeater {
@@ -197,6 +234,11 @@ Item {
     MouseArea {
         id: pointer
         anchors.fill: icon
+        // Dots: the icons stand far apart; the room between belongs to them.
+        anchors.leftMargin: Style.dots ? -Style.dockSpacing / 2 : 0
+        anchors.rightMargin: anchors.leftMargin
+        anchors.topMargin: Style.dots ? -Style.dockPaddingCross + 2 : 0
+        anchors.bottomMargin: Style.dots ? -Style.dockPaddingCross - Style.dockFooter : 0
         enabled: !root.divider
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
@@ -213,6 +255,28 @@ Item {
             } else if (DockState.open(root.item)) {
                 root.bounce();
             }
+        }
+    }
+
+    // ---- Files dropped on it (Style.dockDrop) ------------------------------------------
+    // Only on an app whose desktop entry takes files; on the others the drag
+    // falls through to the dock itself, which does nothing with it. Copy,
+    // never move: a file manager would delete what it thinks was moved.
+    DropArea {
+        id: fileDrop
+        anchors.fill: pointer
+        enabled: root.takesFiles
+        keys: ["text/uri-list"]
+        onEntered: drag => {
+            drag.accept(Qt.CopyAction);
+            root.view.dragMoved(fileDrop, drag.x, drag.y);
+        }
+        onPositionChanged: drag => root.view.dragMoved(fileDrop, drag.x, drag.y)
+        onContainsDragChanged: root.view.setDropSlot(root, containsDrag)
+        onDropped: drop => {
+            drop.accept(Qt.CopyAction);
+            if (DockState.openFiles(root.item, drop.urls.map(u => String(u))))
+                root.bounce();
         }
     }
 }

@@ -38,10 +38,13 @@ Singleton {
         page = p || "main";
         unmap.stop();
         // open first: the window is created the moment `mapped` turns on,
-        // and must see the panel open already.
+        // and must see the panel open already. (Style.motionFromSource: the
+        // System popup closing for it turns into it, MorphSwap.)
+        MorphSwap.begin();
         open = true;
         screen = Monitors.panelScreen(onScreen, mapped ? screen : "");
         mapped = true;
+        MorphSwap.end();
     }
 
     function close() {
@@ -155,17 +158,18 @@ Singleton {
         if (adapter && adapter.enabled)
             act("bluetooth scan " + on, () => adapter.discovering = on);
     }
-    // Click on a device: connect, disconnect, or pair then connect.
+    // Click on a device: connect, disconnect, or pair then connect. Pair and
+    // connect go through BtActions, which says why when one fails.
     function useDevice(device) {
+        if (BtActions.busy(device))
+            return;
         act("bluetooth device " + device.name, () => {
             if (device.connected)
                 device.disconnect();
             else if (device.paired)
-                device.connect();
-            else {
-                device.trusted = true;
-                device.pair();
-            }
+                BtActions.connect(device);
+            else
+                BtActions.pair(device);
         });
     }
 

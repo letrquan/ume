@@ -28,6 +28,7 @@ install)
             echo "gtk-colors: $dst is not generated, left alone" >&2
             continue
         fi
+        cmp -s "$state/gtk$v.css" "$dst" && continue
         mkdir -p "$cfg/gtk-$v.0" &&
             cp "$state/gtk$v.css" "$dst.mine-tmp" &&
             mv -f "$dst.mine-tmp" "$dst"

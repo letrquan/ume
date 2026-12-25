@@ -63,7 +63,7 @@ Singleton {
             const f = line.split("\t");
             if (f.length < 6)
                 continue;
-            // An AppImage that made its own entry: "Notes.AppImage" is Notes.
+            // An AppImage that made its own entry: "Zalo.AppImage" is Zalo.
             const name = (f[3] || f[0].replace(/\.desktop$/, "")).replace(/\.appimage$/i, "");
             found[f[0]] = { file: f[0], state: f[1], missing: f[2] === "1", name: name,
                             icon: iconFor(f[4], name), command: f[5] };

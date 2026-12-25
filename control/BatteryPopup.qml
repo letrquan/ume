@@ -21,6 +21,8 @@ import qs.services
 //      Battery settings…
 //
 // Everything comes from services/BatteryHealth.qml (read while this is open).
+// Style.panelCalm: text 8 px in, the settings row's corners radiusS (the
+// card's minus its padding) with grey fills.
 Column {
     id: root
 
@@ -46,14 +48,14 @@ Column {
         height: 26
 
         StyledText {
-            x: 6
+            x: Style.panelCalm ? 8 : 6
             anchors.verticalCenter: parent.verticalCenter
             text: "Battery"
             role: "title"
         }
         StyledText {
             anchors.right: parent.right
-            anchors.rightMargin: 6
+            anchors.rightMargin: Style.panelCalm ? 8 : 6
             anchors.verticalCenter: parent.verticalCenter
             text: BatteryHealth.percent + "%"
             font.features: ({ "tnum": 1 })
@@ -61,8 +63,8 @@ Column {
         }
     }
     StyledText {
-        x: 6
-        width: parent.width - 12
+        x: Style.panelCalm ? 8 : 6
+        width: parent.width - (Style.panelCalm ? 16 : 12)
         bottomPadding: 10
         text: BatteryHealth.stateText
         role: "caption"
@@ -72,8 +74,8 @@ Column {
 
     // ---- The last hours ----------------------------------------------------------
     BatteryGraph {
-        x: 6
-        width: parent.width - 12
+        x: Style.panelCalm ? 8 : 6
+        width: parent.width - (Style.panelCalm ? 16 : 12)
         height: 112
         points: BatteryHealth.history
         hours: Style.batteryGraphHours
@@ -87,7 +89,7 @@ Column {
         height: 24
 
         StyledText {
-            x: 6
+            x: Style.panelCalm ? 8 : 6
             anchors.verticalCenter: parent.verticalCenter
             text: BatteryHealth.historyError !== "" && BatteryHealth.history.length === 0
                 ? "No history: " + BatteryHealth.historyError
@@ -100,7 +102,7 @@ Column {
         Row {
             id: legend
             anchors.right: parent.right
-            anchors.rightMargin: 6
+            anchors.rightMargin: Style.panelCalm ? 8 : 6
             anchors.verticalCenter: parent.verticalCenter
             spacing: 10
 
@@ -117,7 +119,7 @@ Column {
         visible: BatteryHealth.hasHealth || BatteryHealth.healthKnown
 
         StyledText {
-            x: 6
+            x: Style.panelCalm ? 8 : 6
             anchors.verticalCenter: parent.verticalCenter
             text: "Health"
             role: "label"
@@ -125,7 +127,7 @@ Column {
         }
         StyledText {
             anchors.right: parent.right
-            anchors.rightMargin: 6
+            anchors.rightMargin: Style.panelCalm ? 8 : 6
             anchors.verticalCenter: parent.verticalCenter
             text: BatteryHealth.hasHealth ? BatteryHealth.condition : "Not reported"
             weight: 650
@@ -168,9 +170,10 @@ Column {
 
         Rectangle {
             anchors.fill: parent
-            radius: 8
+            radius: Style.panelCalm ? Style.radiusS : 8
             color: Colors.textOnSurface
-            opacity: settingsRow.pressed ? Style.pressTint : settingsRow.containsMouse ? Style.hoverTint : 0
+            opacity: Style.panelCalm ? Style.hoverFill(settingsRow.containsMouse, settingsRow.pressed)
+                : settingsRow.pressed ? Style.pressTint : settingsRow.containsMouse ? Style.hoverTint : 0
             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
         StyledText {
@@ -186,8 +189,8 @@ Column {
         height: 13
 
         Rectangle {
-            x: 6
-            width: parent.width - 12
+            x: Style.panelCalm ? 8 : 6
+            width: parent.width - (Style.panelCalm ? 16 : 12)
             height: 1
             anchors.verticalCenter: parent.verticalCenter
             color: Style.alpha(Colors.textOnSurface, 0.1)
@@ -202,14 +205,14 @@ Column {
         height: 24
 
         StyledText {
-            x: 6
+            x: Style.panelCalm ? 8 : 6
             anchors.verticalCenter: parent.verticalCenter
             text: parent.label
             color: Colors.textOnSurfaceVariant
         }
         StyledText {
             anchors.right: parent.right
-            anchors.rightMargin: 6
+            anchors.rightMargin: Style.panelCalm ? 8 : 6
             anchors.verticalCenter: parent.verticalCenter
             text: parent.value
             font.features: ({ "tnum": 1 })

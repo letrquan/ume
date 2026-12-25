@@ -12,7 +12,7 @@ if [ "$MINE_RECORD_DRYRUN" = 1 ]; then
     notify() { echo "record-notify (dry run): notify-send $*" >&2; echo "${ANSWER:-}"; }
     run() { echo "record-notify (dry run): $*"; }
 else
-    notify() { notify-send "$@"; }
+    notify() { notify-send -h boolean:x-mine-own:true "$@"; }
     run() { setsid -f "$@" >/dev/null 2>&1; }
 fi
 

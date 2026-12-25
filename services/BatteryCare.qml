@@ -141,7 +141,12 @@ Singleton {
         if (loaded && hasBattery)
             Sounds.power(!unplugged);
     }
-    onHasBatteryChanged: plugChanged()
+    // (At login UPower can answer after the saved state is in: restore() found
+    // no battery to check then.)
+    onHasBatteryChanged: {
+        plugChanged();
+        check();
+    }
 
     // ---- Warnings ----------------------------------------------------------------------
     function check() {

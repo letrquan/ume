@@ -33,7 +33,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "mine-launcher"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: LauncherState.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (LauncherState.open && !view.deferKeys) || view.keepKeys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // While open, the whole screen takes clicks (outside the launcher =
     // close); while shrinking back, clicks already go to your windows.

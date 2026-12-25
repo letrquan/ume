@@ -133,7 +133,7 @@ Item {
     Glass {
         anchors.fill: parent
         radius: 18
-        color: Style.alpha(Colors.surfaceContainer, 0.94)
+        color: Style.pane(0.94)
     }
 
     Column {
@@ -168,7 +168,8 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     radius: 12
-                    color: row.current ? Style.alpha(Colors.primary, 0.16) : Colors.textOnSurface
+                    color: !row.current ? Colors.textOnSurface
+                         : Style.launcherCalm ? Style.alpha(Colors.textOnSurface, Style.fillHover) : Style.alpha(Colors.primary, 0.16)
                     opacity: row.current ? 1 : area.pressed ? Style.pressTint : 0
                     Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                 }
@@ -183,12 +184,12 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         name: row.modelData.icon
                         size: 18
-                        color: row.current ? Colors.primary : Colors.textOnSurfaceVariant
+                        color: row.current && !Style.launcherCalm ? Colors.primary : Colors.textOnSurfaceVariant
                     }
                     StyledText {
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData.text
-                        color: row.current ? Colors.primary : Colors.textOnSurface
+                        color: row.current && !Style.launcherCalm ? Colors.primary : Colors.textOnSurface
                     }
                 }
 

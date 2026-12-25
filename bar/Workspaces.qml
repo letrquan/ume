@@ -21,12 +21,17 @@ Item {
     readonly property int iconGap: 3
     // Room between two slots (only with icons; numbers sit edge to edge).
     readonly property int cellGap: showIcons ? 3 : 0
-    // Always show `workspacesShown` slots, more when a later one is in use.
+    // Always show `workspacesShown` slots, more when a later one is in use
+    // (Style.workspaceElastic: and the ones the pill still reaches, until
+    // it has left them, so it never hangs past the last slot).
     readonly property int count: {
         let n = Style.workspacesShown;
         for (const t of mango.tags)
             if (t.clients > 0 || t.active)
                 n = Math.max(n, t.index);
+        // (Never more than mango has: the spring swings a hair past the last one.)
+        if (Style.workspaceElastic)
+            n = Math.max(n, Math.min(mango.tags.length || 9, Math.ceil(Math.max(leftAt, rightAt) - 0.01) + 1));
         return n;
     }
     // Runs of neighbouring taken slots, each drawn as one soft pill (with
@@ -111,10 +116,49 @@ Item {
     property real lead: activeIndex
     property real trail: activeIndex
     Behavior on lead {
+        enabled: !Style.workspaceElastic
         NumberAnimation { duration: Motion.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasizedDecel }
     }
     Behavior on trail {
+        enabled: !Style.workspaceElastic
         NumberAnimation { duration: Motion.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.defaultSpatial }
+    }
+    // The pill's left and right ends, in slots.
+    readonly property bool elastic: Style.workspaceElastic
+    readonly property real leftAt: elastic ? leftSpring.value : Math.min(lead, trail)
+    readonly property real rightAt: elastic ? rightSpring.value : Math.max(lead, trail)
+    // Style.workspaceElastic: the ends are springs instead, the one it moves
+    // toward stiff (Motion.wsLead*), the other soft (wsTrail*), swapped when
+    // it turns back; each keeps its speed when you switch again on the way.
+    property bool rightward: true
+    property int lastIndex: activeIndex
+    onActiveIndexChanged: {
+        if (activeIndex !== lastIndex)
+            rightward = activeIndex > lastIndex;
+        lastIndex = activeIndex;
+        // At once without the knob, and on the first word from mango.
+        moveTo(activeIndex, elastic && mango.started);
+    }
+    onElasticChanged: moveTo(activeIndex, false)
+    function moveTo(i, animated) {
+        for (const s of [leftSpring, rightSpring]) {
+            if (animated)
+                s.to(i);
+            else
+                s.set(i);
+        }
+    }
+    SpringValue {
+        id: leftSpring
+        k: root.rightward ? Motion.wsTrailK : Motion.wsLeadK
+        c: root.rightward ? Motion.wsTrailC : Motion.wsLeadC
+        Component.onCompleted: set(root.activeIndex)
+    }
+    SpringValue {
+        id: rightSpring
+        k: root.rightward ? Motion.wsLeadK : Motion.wsTrailK
+        c: root.rightward ? Motion.wsLeadC : Motion.wsTrailC
+        Component.onCompleted: set(root.activeIndex)
     }
 
     // Scrolling anywhere on the workspaces. Touchpads scroll in small steps:
@@ -165,8 +209,8 @@ Item {
 
         // The current workspace.
         Rectangle {
-            x: Math.min(root.edgeAt(root.lead, false), root.edgeAt(root.trail, false))
-            width: Math.max(root.edgeAt(root.lead, true), root.edgeAt(root.trail, true)) - x
+            x: Math.min(root.edgeAt(root.leftAt, false), root.edgeAt(root.rightAt, false))
+            width: Math.max(root.edgeAt(root.leftAt, true), root.edgeAt(root.rightAt, true)) - x
             height: root.slot
             radius: height / 2
             color: Colors.primary

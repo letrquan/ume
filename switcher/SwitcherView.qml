@@ -82,7 +82,7 @@ Item {
         Glass {
             anchors.fill: parent
             radius: Style.switcherRadius
-            color: Style.alpha(Colors.surfaceContainer, Style.switcherOpacity)
+            color: Style.pane(Style.switcherOpacity)
         }
 
         // Clicks on the card stay on the card.
@@ -110,9 +110,9 @@ Item {
                 y: strip.currentItem?.y ?? 0
                 width: root.cell
                 height: root.cell
-                radius: Style.inner(Style.switcherRadius, strip.x)
-                color: Style.alpha(Colors.primary, 0.2)
-                border.width: 1.5
+                radius: Style.dots ? width / 2 : Style.inner(Style.switcherRadius, strip.x)
+                color: Style.dots ? Colors.primary : Style.alpha(Colors.primary, 0.2)
+                border.width: Style.dots ? 0 : 1.5
                 border.color: Style.alpha(Colors.primary, 0.7)
 
                 Behavior on x {
@@ -145,6 +145,8 @@ Item {
                     implicitSize: Style.switcherIconSize
                     source: root.iconFor(cellItem.modelData)
                     name: root.appName(cellItem.modelData)
+                    monoFill: 0.62
+                    monoColor: cellItem.isSelected ? Colors.textOnPrimary : Colors.textOnSurface
                     scale: cellItem.isSelected ? 1.06 : 0.92
                     opacity: cellItem.isSelected ? 1 : 0.8
 
@@ -163,13 +165,13 @@ Item {
                     width: 18
                     height: 18
                     radius: 9
-                    color: cellItem.isSelected ? Colors.primary : Style.alpha(Colors.surfaceContainerHighest, 0.95)
+                    color: cellItem.isSelected && !Style.dots ? Colors.primary : Style.alpha(Colors.surfaceContainerHighest, 0.95)
 
                     StyledText {
                         anchors.centerIn: parent
                         text: cellItem.tag
                         role: "micro"
-                        color: cellItem.isSelected ? Colors.textOnPrimary : Colors.textOnSurfaceVariant
+                        color: Style.dots ? Colors.textOnSurface : cellItem.isSelected ? Colors.textOnPrimary : Colors.textOnSurfaceVariant
                     }
                 }
             }

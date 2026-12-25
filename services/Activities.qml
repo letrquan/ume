@@ -528,14 +528,14 @@ Singleton {
         switch (kind) {
         case "charging": return show({ kind: "charging", plugged: true, preview: true });
         case "unplugged": return show({ kind: "charging", plugged: false, preview: true });
-        case "bluetooth": return show({ kind: "bluetooth", connected: true, name: "Headphones", level: "80%", glyph: "audio-headset", preview: true });
+        case "bluetooth": return show({ kind: "bluetooth", connected: true, name: "Galaxy Buds2 Pro", level: "80%", glyph: "audio-headset", preview: true });
         case "screenshot": return show({ kind: "screenshot", file: Quickshell.env("MINE_ACTIVITY_PICTURE") || "", preview: true });
         case "copy": return show({ kind: "copy", text: "the text you just copied, cut short when it is long", preview: true });
         case "picture": return show({ kind: "copy", image: true, imageInfo: "png 896x515", thumb: Quickshell.env("MINE_ACTIVITY_PICTURE") ? "file://" + Quickshell.env("MINE_ACTIVITY_PICTURE") : "", preview: true });
         case "color": return show({ kind: "copy", swatch: "#d0bcff", rgb: "rgb(208, 188, 255)", preview: true });
         case "ocr": return show({ kind: "copy", ocr: true, words: 12, text: "Text read off the screen, first line", preview: true });
-        case "wifi": return show({ kind: "wifi", connected: true, ssid: "Home Wi-Fi", preview: true });
-        case "wifioff": return show({ kind: "wifi", connected: false, ssid: "Home Wi-Fi", preview: true });
+        case "wifi": return show({ kind: "wifi", connected: true, ssid: "Hoa Mai 2.4", preview: true });
+        case "wifioff": return show({ kind: "wifi", connected: false, ssid: "Hoa Mai 2.4", preview: true });
         case "focus": return show({ kind: "focus", work: false, title: "Break time", detail: "5 minutes · round 2 done", preview: true });
         case "recording":
         case "timer":

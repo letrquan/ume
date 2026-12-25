@@ -36,7 +36,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "mine-wallpaper-picker"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: Wallpaper.pickerOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (Wallpaper.pickerOpen && !morph.deferKeys) || morph.keepKeys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // While open the whole screen takes clicks (outside = close); while
     // shrinking back, clicks already go to your windows.

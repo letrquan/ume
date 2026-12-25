@@ -42,11 +42,19 @@ Item {
         width: 44
         height: 44
         radius: 10
-        color: Qt.rgba(1, 1, 1, 0.18)
+        color: Style.dots ? "transparent" : Qt.rgba(1, 1, 1, 0.18)
 
+        Loader {
+            anchors.fill: parent
+            active: Style.dots
+            sourceComponent: DotPicture {
+                across: 15
+                source: Players.art(root.player)
+            }
+        }
         Icon {
             anchors.centerIn: parent
-            visible: art.status !== Image.Ready
+            visible: art.status !== Image.Ready && !Style.dots
             name: "music_note"
             size: 22
             color: "white"
@@ -54,7 +62,7 @@ Item {
         Image {
             id: art
             anchors.fill: parent
-            source: Players.art(root.player)
+            source: Style.dots ? "" : Players.art(root.player)
             sourceSize: Qt.size(96, 96)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
@@ -96,7 +104,7 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: width / 2
-            color: Qt.rgba(1, 1, 1, tap.pressed ? 0.3 : hover.hovered ? 0.2 : 0)
+            color: Style.dots && root.playing ? Style.dotRed : Qt.rgba(1, 1, 1, tap.pressed ? 0.3 : hover.hovered ? 0.2 : 0)
             Behavior on color { ColorAnimation { duration: Motion.fast } }
         }
         Icon {

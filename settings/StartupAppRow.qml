@@ -4,8 +4,8 @@ import qs.control
 import qs.services
 
 // One app of Settings › Startup apps (services/Autostart.qml):
-//   (icon) Syncthing                                    ✕  [switch]
-//          syncthing serve --no-browser
+//   (icon) Ghost Downloader                             ✕  [switch]
+//          Ghost-Downloader-3.bin --silence
 // ✕ (while the pointer is on the row) takes it off the list, its entry to
 // the trash; it asks once more. The line under the name says when the app
 // isn't installed any more, or why a change didn't work.
@@ -14,6 +14,7 @@ import qs.services
 Item {
     id: root
 
+    readonly property bool calm: Style.panelCalm
     property var row
     readonly property string file: row?.file ?? ""
     readonly property var app: Autostart.entries[file] ?? null
@@ -41,7 +42,7 @@ Item {
 
     AppIcon {
         id: icon
-        x: 18
+        x: root.calm ? 16 : 18
         anchors.verticalCenter: parent.verticalCenter
         implicitSize: 32
         source: root.app?.icon ?? ""
@@ -82,7 +83,7 @@ Item {
     Row {
         id: controls
         anchors.right: parent.right
-        anchors.rightMargin: 14
+        anchors.rightMargin: root.calm ? 16 : 14
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
 

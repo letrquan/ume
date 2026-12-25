@@ -11,6 +11,7 @@ MouseArea {
     property string icon: ""
     property string label: ""
     property string detail: ""
+    property color detailColor: "transparent"   // the status in another color (a failure); transparent = the quiet one
     property string trailing: ""        // a Material icon name, or ""
     property string action: ""          // a Material icon name: a button on the right
     property string actionText: ""
@@ -20,6 +21,8 @@ MouseArea {
     default property alias below: extra.data
 
     implicitHeight: 48 + extra.implicitHeight
+    // The keys' ring (control/KeyNav.qml) on its edge: rows sit close.
+    readonly property bool navInset: true
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
 
@@ -80,7 +83,7 @@ MouseArea {
             text: root.detail
             visible: text !== ""
             role: "caption"
-            color: Colors.textOnSurfaceVariant
+            color: root.detailColor.a > 0 ? root.detailColor : Colors.textOnSurfaceVariant
             elide: Text.ElideRight
         }
     }

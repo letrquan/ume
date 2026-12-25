@@ -14,10 +14,12 @@ Item {
     property real size: 144
     // 0 → 1 as the picture behind gets bright: a stronger shadow.
     property real boost: 0
+    // The time alone (the unlock morph flies a picture of it: UnlockFlight).
+    readonly property Item timeItem: timeText
 
     // Style.lockClockFont, else SF Pro Rounded when it's installed (the
     // Mac's own), else the bar's font made round and heavy.
-    readonly property string family: Style.lockClockFont !== "" ? Style.lockClockFont
+    readonly property string family: Style.dots ? Style.font : Style.lockClockFont !== "" ? Style.lockClockFont
         : Qt.fontFamilies().indexOf("SF Pro Rounded") >= 0 ? "SF Pro Rounded" : Style.font
     readonly property var dateLocale: Style.clockLocale !== "" ? Qt.locale(Style.clockLocale) : Qt.locale()
     readonly property string time: {
@@ -33,7 +35,7 @@ Item {
     implicitWidth: column.implicitWidth
     implicitHeight: column.implicitHeight
 
-    layer.enabled: true
+    layer.enabled: !Style.dots
     layer.effect: MultiEffect {
         shadowEnabled: true
         shadowColor: Qt.rgba(0, 0, 0, 0.28 + 0.32 * root.boost)
@@ -50,21 +52,23 @@ Item {
             text: root.date
             color: Qt.rgba(1, 1, 1, 0.88)
             font.family: root.family
-            font.pixelSize: Math.round(root.size * 0.15)
-            font.weight: Font.DemiBold
+            font.pixelSize: Math.round(root.size * (Style.dots ? 0.13 : 0.15))
+            font.weight: Style.dots ? Font.Medium : Font.DemiBold
             font.variableAxes: ({ "wght": 600, "ROND": 100 })
             renderType: Text.NativeRendering
         }
         Text {
+            id: timeText
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.time
             color: Qt.rgba(1, 1, 1, 0.9)
-            font.family: root.family
+            leftPadding: Style.dots ? root.size * 0.1 : 0     // as DotText's `centred`
+            font.family: Style.dots ? Style.dotFont : root.family
             font.pixelSize: root.size
-            font.weight: Font.Bold
-            font.variableAxes: ({ "wght": 760, "ROND": 100, "opsz": 144 })
+            font.weight: Style.dots ? Font.Normal : Font.Bold
+            font.variableAxes: Style.dots ? ({ "ROND": 100, "wght": 800 }) : ({ "wght": 760, "ROND": 100, "opsz": 144 })
             font.features: ({ "tnum": 1 })
-            renderType: Text.NativeRendering
+            renderType: Style.dots ? Text.CurveRendering : Text.NativeRendering
         }
     }
 }

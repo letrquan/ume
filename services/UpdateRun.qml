@@ -651,7 +651,7 @@ Singleton {
                    : result === "stopped" ? "It ended before finishing; finish in the terminal"
                    : errorLine || "Finish in the terminal";
         const cmd = ["notify-send", "-a", "Updates", "-i", result === "ok" ? "system-software-update" : "dialog-warning",
-                     "-A", "default=Show", "--", result === "ok" ? "Updates installed" : summary, body];
+                     "-h", "boolean:x-mine-own:true", "-A", "default=Show", "--", result === "ok" ? "Updates installed" : summary, body];
         if (dryRun || fake) {
             console.log("updates (dry run):", JSON.stringify(cmd));
             return;

@@ -156,9 +156,15 @@ Singleton {
                     // tailscaled isn't running (or the CLI went away).
                     root.state = "";
                     root.readError = root.firstLine(statusErr.text) || "tailscaled didn't answer";
-                    root.self = null;
-                    root.peers = [];
-                    root.health = [];
+                    root.lastSelfKey = "";
+                    root.lastPeersKey = "";
+                    root.lastHealthKey = "";
+                    if (root.self !== null)
+                        root.self = null;
+                    if (root.peers.length > 0)
+                        root.peers = [];
+                    if (root.health.length > 0)
+                        root.health = [];
                 } else {
                     root.readError = "";
                     root.take(s);
@@ -208,8 +214,8 @@ Singleton {
         const host = clean(n.HostName);
         const label = dns.split(".")[0];
         // Several machines can share a host name (old installs of the same
-        // laptop: "laptop" four times); tailscale then gives each a MagicDNS
-        // name with a number (laptop-1, laptop-2), and that's the one shown.
+        // laptop: "host" four times); tailscale then gives each a MagicDNS
+        // name with a number (host-1, host-2), and that's the one shown.
         const slug = host.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
         const numbered = slug !== "" && label !== slug && new RegExp("^" + slug + "-\\d+$").test(label);
         return {
@@ -230,17 +236,42 @@ Singleton {
         };
     }
 
+    property string lastSelfKey: ""
+    property string lastPeersKey: ""
+    property string lastHealthKey: ""
+
+    function deviceKey(d) {
+        if (!d)
+            return "";
+        return [d.id, d.name, d.host, d.dns, d.label, d.ipv4, d.ipv6, d.os,
+                d.online ? 1 : 0, d.lastSeen ? d.lastSeen.getTime() : 0,
+                d.expired ? 1 : 0, d.exitNode ? 1 : 0, d.exitNodeOption ? 1 : 0].join("\t");
+    }
+
     function take(s) {
         state = typeof s.BackendState === "string" ? s.BackendState : "";
         tailnet = clean(s.CurrentTailnet?.Name ?? "");
-        health = Array.isArray(s.Health) ? s.Health.map(h => clean(h)).filter(h => h !== "") : [];
+        const nextHealth = Array.isArray(s.Health) ? s.Health.map(h => clean(h)).filter(h => h !== "") : [];
+        const healthKey = nextHealth.join("\n");
+        if (healthKey !== lastHealthKey) {
+            lastHealthKey = healthKey;
+            health = nextHealth;
+        }
         const me = s.Self ? device(s.Self) : null;
+        const selfKey = deviceKey(me);
+        if (selfKey !== lastSelfKey) {
+            lastSelfKey = selfKey;
+            self = me;
+        }
         const list = Object.values(s.Peer ?? {}).map(device);
         list.sort((a, b) => (b.online - a.online)
             || ((b.lastSeen?.getTime() ?? 0) - (a.lastSeen?.getTime() ?? 0))
             || a.name.localeCompare(b.name));
-        self = me;
-        peers = list;
+        const peersKey = list.map(deviceKey).join("\n");
+        if (peersKey !== lastPeersKey) {
+            lastPeersKey = peersKey;
+            peers = list;
+        }
     }
 
     // Offline and not seen for Style.tailscaleHideAfterDays (0 = never).

@@ -30,16 +30,23 @@ Singleton {
     readonly property bool playing: Players.anyPlaying
     readonly property bool active: Style.showVisualizer && playing && users > 0
     readonly property int bars: Math.max(2, Math.min(24, Style.visualizerBars))
-    readonly property int fps: Math.max(5, Math.min(60, Style.visualizerFps))
+    // The dotted bars only have 4 steps: 10 times a second is all they show.
+    readonly property int fps: Math.max(5, Math.min(Style.dots ? 10 : 60, Style.visualizerFps))
     // cava smooths per frame, so fewer frames make the bars lazier (at 20
     // fps they rose and fell about a quarter slower than at 30): its noise
     // reduction (77 by default) is scaled so they move as fast, in seconds,
     // as they did at 30 (20 fps: 68, 15 fps: 59).
     readonly property int smoothing: Math.round(100 * Math.pow(0.77, 30 / fps))
 
+    // The dots look shows whole dots: cava counts in those, and a frame like
+    // the one before is dropped as text, before anything looks at it.
+    readonly property int top: Style.dots ? 4 : 100
+    property string lastLine: ""
+
     // One number per bar, 0-1. All zero while not running.
     property var levels: []
     function clear() {
+        lastLine = "";
         levels = new Array(bars).fill(0);
     }
 
@@ -61,7 +68,7 @@ Singleton {
         "method = raw",
         "raw_target = /dev/stdout",
         "data_format = ascii",
-        "ascii_max_range = 100",
+        "ascii_max_range = " + top,
         "bar_delimiter = 59",
         "frame_delimiter = 10",
         "channels = mono",
@@ -90,17 +97,20 @@ Singleton {
     Process {
         id: cava
         command: root.testCmd !== ""
-            ? ["sh", "-c", root.testCmd, "sh", String(root.fps)]
+            ? ["sh", "-c", root.testCmd, "sh", String(root.fps), String(root.top)]
             : ["sh", "-c", "mkdir -p \"$1\" && printf '%s' \"$2\" > \"$1/cava.conf\" && exec cava -p \"$1/cava.conf\"",
                "sh", root.confDir, root.conf]
 
         stdout: SplitParser {
             onRead: line => {
+                if (line === root.lastLine)
+                    return;
+                root.lastLine = line;
                 const parts = line.split(";").filter(s => s !== "");
                 if (parts.length !== root.bars)
                     return;
                 root.failures = 0;
-                root.levels = parts.map(s => Math.max(0, Math.min(1, Number(s) / 100)));
+                root.levels = parts.map(s => Math.max(0, Math.min(1, Number(s) / root.top)));
             }
         }
 

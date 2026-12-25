@@ -33,7 +33,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "mine-nowplaying"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: NowPlayingState.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (NowPlayingState.open && !view.deferKeys) || view.keepKeys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // While open, the whole screen takes clicks (outside the card = close);
     // while shrinking back, clicks already go to your windows.

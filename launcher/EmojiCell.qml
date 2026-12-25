@@ -17,7 +17,7 @@ Item {
         anchors.fill: parent
         anchors.margins: 3
         radius: 14
-        color: Style.alpha(Colors.primary, 0.18)
+        color: Style.launcherCalm ? Style.alpha(Colors.textOnSurface, Style.fillHover) : Style.alpha(Colors.primary, 0.18)
         opacity: root.selected ? 1 : 0
         scale: root.selected ? 1 : 0.85
         Behavior on opacity { NumberAnimation { duration: Motion.fast } }

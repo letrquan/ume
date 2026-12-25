@@ -19,8 +19,11 @@ import qs.services
 // time left). "Restart to Windows" joins them when the firmware has a
 // Windows entry (services/WindowsBoot.qml). Plain QtQuick + SessionState,
 // so it can be previewed.
+// Style.panelCalm: the card's corners radiusPanel, gaps on 4 px steps.
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     property bool open: false
     property int selected: 0
@@ -57,7 +60,15 @@ Item {
 
     // Moving away cancels a pending "press again".
     onSelectedChanged: if (armedIndex !== selected) disarm()
-    onOpenChanged: if (!open) disarm()
+    onOpenChanged: if (!open) disarm(); else pickStart()
+
+    // Opened on a button (SessionState.showAt): that one is picked.
+    function pickStart() {
+        const i = actions.findIndex(a => a.id === SessionState.startOn);
+        if (i >= 0)
+            selected = i;
+    }
+    Component.onCompleted: pickStart()
 
     NumberAnimation {
         id: arm
@@ -111,12 +122,22 @@ Item {
     Backdrop {
         anchors.fill: parent
         shown: root.open
-        dim: Style.sessionDim
+        dim: Style.dots ? 1 : Style.sessionDim
+    }
+
+    // The dots look: over the whole screen (DotSession.qml), no card.
+    Loader {
+        anchors.fill: parent
+        active: Style.dots
+        sourceComponent: DotSession {
+            view: root
+        }
     }
 
     // ---- The card -----------------------------------------------------------------------
     Item {
         id: card
+        visible: !Style.dots
         anchors.centerIn: parent
         width: buttons.width + 64
         height: column.height + 56
@@ -134,13 +155,13 @@ Item {
         WallpaperFrost {
             anchors.fill: parent
             at: Qt.point(card.x, card.y)
-            radius: Style.radiusDialog
-            visible: Style.sessionDim <= 0
+            radius: root.calm ? Style.radiusPanel : Style.radiusDialog
+            visible: Style.sessionDim <= 0 && !Style.dots
         }
         Glass {
             anchors.fill: parent
-            radius: Style.radiusDialog
-            color: Style.alpha(Colors.surfaceContainer, Style.sessionOpacity)
+            radius: root.calm ? Style.radiusPanel : Style.radiusDialog
+            color: Style.pane(Style.sessionOpacity)
         }
 
         // Clicks on the card stay on the card.
@@ -151,7 +172,7 @@ Item {
         Column {
             id: column
             anchors.centerIn: parent
-            spacing: 22
+            spacing: root.calm ? 24 : 22
 
             Column {
                 spacing: 2
@@ -179,10 +200,10 @@ Item {
 
             Row {
                 id: buttons
-                spacing: 14
+                spacing: root.calm ? 16 : 14
 
                 Repeater {
-                    model: root.actions
+                    model: Style.dots ? [] : root.actions
 
                     SessionButton {
                         required property var modelData

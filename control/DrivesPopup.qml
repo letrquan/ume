@@ -13,15 +13,20 @@ import qs.services
 //      (⌁)  SANDISK                         (📂) (⏏)
 //           32 GB · exFAT · 28.1 GB free
 //           ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱
+// Style.panelCalm: how full in the text color (red when nearly full), notes
+// in the quiet text color (red when it went wrong), grey fills, symbols
+// iconM, 8 px in.
 Column {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     Item {
         width: parent.width
         height: 26
 
         StyledText {
-            x: 6
+            x: Style.panelCalm ? 8 : 6
             anchors.verticalCenter: parent.verticalCenter
             text: "USB drives"
             role: "title"
@@ -29,7 +34,7 @@ Column {
     }
 
     StyledText {
-        x: 6
+        x: Style.panelCalm ? 8 : 6
         visible: Drives.count === 0
         topPadding: 4
         bottomPadding: 6
@@ -58,7 +63,7 @@ Column {
                 anchors.fill: parent
                 radius: 10
                 color: Colors.textOnSurface
-                opacity: hover.containsMouse ? Style.hoverTint * 0.6 : 0
+                opacity: hover.containsMouse ? (root.calm ? Style.fillRest : Style.hoverTint * 0.6) : 0
                 Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             }
             MouseArea {
@@ -71,7 +76,7 @@ Column {
             // The drive.
             Rectangle {
                 id: badge
-                x: 6
+                x: root.calm ? 8 : 6
                 y: 8
                 width: 32
                 height: 32
@@ -81,7 +86,7 @@ Column {
                 Icon {
                     anchors.centerIn: parent
                     name: row.d.card ? "sd_card" : "usb"
-                    size: 18
+                    size: root.calm ? Style.iconM : 18
                     color: Colors.textOnSurface
                 }
             }
@@ -89,7 +94,7 @@ Column {
             Column {
                 id: info
                 anchors.left: badge.right
-                anchors.leftMargin: 10
+                anchors.leftMargin: root.calm ? 12 : 10
                 anchors.right: buttons.left
                 anchors.rightMargin: 6
                 y: 8
@@ -126,7 +131,8 @@ Column {
                             width: Math.max(height, parent.width * Math.min(1, row.d.used / Math.max(1, row.total)))
                             height: parent.height
                             radius: parent.radius
-                            color: row.d.avail / Math.max(1, row.total) < 0.1 ? Colors.error : Colors.primary
+                            color: row.d.avail / Math.max(1, row.total) < 0.1 ? Colors.error
+                                : root.calm ? Style.alpha(Colors.textOnSurface, 0.88) : Colors.primary
                         }
                     }
                 }
@@ -136,7 +142,8 @@ Column {
                     text: row.d.note
                     role: "caption"
                     weight: 650
-                    color: /^In use|^Not safe|Couldn|Not allowed|failed/.test(row.d.note) ? Colors.error : Colors.primary
+                    color: /^In use|^Not safe|Couldn|Not allowed|failed/.test(row.d.note) ? Colors.error
+                        : root.calm ? Colors.textOnSurfaceVariant : Colors.primary
                     wrapMode: Text.WordWrap
                 }
             }
@@ -178,13 +185,14 @@ Column {
             anchors.fill: parent
             radius: width / 2
             color: Colors.textOnSurface
-            opacity: button.pressed ? Style.pressTint : button.containsMouse ? Style.hoverTint : 0
+            opacity: Style.panelCalm ? Style.hoverFill(button.containsMouse, button.pressed)
+                : button.pressed ? Style.pressTint : button.containsMouse ? Style.hoverTint : 0
             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
         Icon {
             anchors.centerIn: parent
             name: button.icon
-            size: 19
+            size: Style.panelCalm ? Style.iconM : 19
             color: Colors.textOnSurface
         }
     }

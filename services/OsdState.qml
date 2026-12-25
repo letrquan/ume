@@ -17,8 +17,8 @@ import qs.common
 // when you switch to another speaker or mic.
 // It also shows on/off and named states (stateKinds): Caps Lock, Num Lock,
 // Wi-Fi, Bluetooth, power mode, Silent (do not disturb), the keyboard
-// layout and the typing language (fcitx5: English / Tiếng Việt,
-// Style.osdIme), with the same rules (never for a first-seen value), and
+// layout and the typing language (unikey-wl or fcitx5: English / Tiếng
+// Việt, Style.osdIme), with the same rules (never for a first-seen value), and
 // mango's tiling layout when you switch it (Style.osdTiling).
 Singleton {
     id: root
@@ -263,7 +263,92 @@ Singleton {
         seenState("layout", "layout", name);
     }
 
-    // Typing language: fcitx5's tray item (id "Fcitx"; Super+Space switches).
+    // Typing language (imeCode "VI" / "EN", "" = unknown): unikey-wl's mode
+    // file when there is one, else fcitx5's tray item.
+    readonly property string imeCode: unikeyCode !== "" ? unikeyCode : fcitxCode
+    readonly property string imeName: imeCode === "VI" ? "Tiếng Việt" : imeCode === "EN" ? "English" : ""
+    onImeCodeChanged: if (imeCode !== "") seenState("ime", unikeyCode !== "" ? "unikey-wl" : imeItem, imeCode)
+
+    // unikey-wl (Super+Space switches) writes "vi" or "en" to
+    // $XDG_RUNTIME_DIR/unikey-wl/mode, replacing the file each time; the
+    // watch follows that. Both start at login, so the file may not be there
+    // yet: while it's missing it's looked for again every 2 s.
+    // MINE_IME_MODE (tests): another file. MINE_IME_DRYRUN=1 (tests):
+    // switchIme() only prints.
+    readonly property string unikeyModePath: Quickshell.env("MINE_IME_MODE")
+        || (Quickshell.env("XDG_RUNTIME_DIR") ? Quickshell.env("XDG_RUNTIME_DIR") + "/unikey-wl/mode" : "")
+    property string unikeyCode: ""
+    FileView {
+        id: unikeyMode
+        path: root.unikeyModePath
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            const mode = text().trim();
+            root.unikeyCode = mode === "vi" ? "VI" : mode === "en" ? "EN" : "";
+            root.unikeyDead = false;
+        }
+        onLoadFailed: root.unikeyCode = ""
+    }
+    Timer {
+        interval: 10000
+        repeat: true
+        running: root.unikeyModePath !== "" && root.unikeyCode === "" && root.unikeyApp !== ""
+        onTriggered: unikeyMode.reload()
+    }
+    // The UniKey app (~/Projects/unikey, app/unikey-app), found by its desktop
+    // entry; "" = not installed. It turns unikey-wl on and off, which also
+    // brings back or removes the mode file, and sets the language.
+    readonly property string unikeyApp: {
+        DesktopEntries.applications.values.length;
+        return DesktopEntries.byId("io.github.letrquan.unikey")?.command[0] ?? "";
+    }
+    // Killed, not turned off: the mode file is still there, so it's asked
+    // when the key cap's menu opens. A new unikey-wl writes the file again.
+    property bool unikeyDead: false
+    function checkUnikey() {
+        unikeyAlive.running = true;
+    }
+    Process {
+        id: unikeyAlive
+        command: ["pgrep", "-x", "unikey-wl"]
+        onExited: code => root.unikeyDead = code === 1
+    }
+    readonly property bool unikeyOff: unikeyCode === "" || unikeyDead
+    // The bar's key cap (bar/ImeKey.qml): "VI", "EN", "OFF" (a click turns it
+    // on again), or "" for no cap: not installed, fcitx5 in its place, or the
+    // first moment, when unikey-wl may still be starting.
+    readonly property string unikeyCap: !unikeyOff ? unikeyCode
+                                      : armed && unikeyApp !== "" && !imeItem ? "OFF" : ""
+
+    // Run the UniKey app: on, off, restart, vi or en; a notification says
+    // what went wrong.
+    readonly property bool imeDryRun: Quickshell.env("MINE_IME_DRYRUN") === "1"
+    readonly property string unikeyScript: 'out=$("$0" "$1" 2>&1) || notify-send -a UniKey -i io.github.letrquan.unikey -- UniKey "$out"'
+    function unikey(command) {
+        runIme(["sh", "-c", unikeyScript, unikeyApp, command]);
+    }
+    function runIme(cmd) {
+        if (imeDryRun)
+            console.log("MINE_IME_DRYRUN", JSON.stringify(cmd));
+        else
+            Quickshell.execDetached(cmd);
+    }
+    // A click on the key cap: like Super+Space, or on again. Says which
+    // language, instead of unikey-wl's "switch" signal: after a switch in an
+    // X11 app, unikey-wl only knows the new one from the next key on.
+    function switchIme() {
+        if (unikeyApp === "")
+            runIme(["pkill", "-USR1", "-x", "unikey-wl"]);
+        else if (unikeyOff)
+            unikey("on");
+        else    // It fails when unikey-wl was killed: then on again, too.
+            runIme(["sh", "-c", '"$0" "$1" 2>/dev/null && exit; set -- on; ' + unikeyScript,
+                    unikeyApp, unikeyCode === "VI" ? "en" : "vi"]);
+    }
+
+    // fcitx5's tray item (id "Fcitx"; Super+Space switches).
     // Its icon says which input method is on: "fcitx_bamboo" = Bamboo
     // (Vietnamese), "input-keyboard-symbolic" (or "input-keyboard") = the
     // plain keyboard, English here. The tooltip's name is in the system's
@@ -273,7 +358,7 @@ Singleton {
     // shown or remembered. A new fcitx (restarted) counts as another device:
     // its first value is only remembered.
     readonly property var imeItem: SystemTray.items.values.find(i => i.id === "Fcitx") ?? null
-    readonly property string imeCode: {
+    readonly property string fcitxCode: {
         const item = imeItem;
         if (!item)
             return "";
@@ -287,8 +372,6 @@ Singleton {
             return "VI";
         return "";
     }
-    readonly property string imeName: imeCode === "VI" ? "Tiếng Việt" : imeCode === "EN" ? "English" : ""
-    onImeCodeChanged: if (imeCode !== "") seenState("ime", imeItem, imeCode)
 
     // Tiling layout: told by the bar's MangoMonitor, only when you switch it
     // on the same workspace (Super+Alt+J, the bar's layout button).
@@ -327,6 +410,11 @@ Singleton {
         id: capsFile
         path: root.capsPath !== "" ? root.capsPath + "/brightness" : ""
         printErrors: false
+        // One number from the kernel's memory, read right here by text()
+        // (preload would hand it to another thread and back, 8 times a
+        // second: most of what an idle shell cost).
+        preload: false
+        blockAllReads: true
         onLoaded: {
             root.capsOn = parseInt(text()) > 0;
             root.seenState("capslock", root.capsPath, root.capsOn);
@@ -336,10 +424,16 @@ Singleton {
         id: numFile
         path: root.numPath !== "" ? root.numPath + "/brightness" : ""
         printErrors: false
+        preload: false
+        blockAllReads: true
         onLoaded: {
             root.numOn = parseInt(text()) > 0;
             root.seenState("numlock", root.numPath, root.numOn);
         }
+    }
+    function readNow(file) {
+        file.reload();
+        file.text();
     }
     // Caps / Num Lock only change on a key press: read them only while
     // there's been input in the last couple of seconds (reading them all
@@ -356,9 +450,9 @@ Singleton {
         triggeredOnStart: true
         onTriggered: {
             if (root.capsPath !== "")
-                capsFile.reload();
+                root.readNow(capsFile);
             if (root.numPath !== "")
-                numFile.reload();
+                root.readNow(numFile);
         }
     }
 

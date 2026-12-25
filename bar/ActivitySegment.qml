@@ -21,8 +21,14 @@ Row {
 
     // The island is covered: no need to tick the agents' glyph.
     property bool folded: false
+    // In a drop of its own beside the island (Style.islandGoo,
+    // bar/IslandDrop.qml) instead of inside it: then the island's own
+    // segment stays empty, and this one needs no line before the clock.
+    property bool detached: false
+    // Parts come and go at once (the drop pulling out carries the motion).
+    property bool instant: false
 
-    readonly property bool any: Activities.bubbleShown && Intro.started
+    readonly property bool any: Activities.bubbleShown && Intro.started && detached === Style.islandGoo
 
     anchors.verticalCenter: parent?.verticalCenter
     spacing: 0
@@ -40,6 +46,7 @@ Row {
     // Claude Code sessions.
     Reveal {
         anchors.verticalCenter: parent.verticalCenter
+        animated: !root.instant
         shown: Activities.showAgents && root.any
 
         Clickable {
@@ -68,6 +75,7 @@ Row {
     // The focus timer.
     Reveal {
         anchors.verticalCenter: parent.verticalCenter
+        animated: !root.instant
         shown: Activities.showTimer && root.any
 
         Clickable {
@@ -98,6 +106,7 @@ Row {
     // Screen recording.
     Reveal {
         anchors.verticalCenter: parent.verticalCenter
+        animated: !root.instant
         shown: Activities.showRecording && root.any
 
         Clickable {
@@ -133,7 +142,8 @@ Row {
     // plus the island's spacing, so the line sits off its middle.
     Reveal {
         anchors.verticalCenter: parent.verticalCenter
-        shown: root.any
+        animated: !root.instant
+        shown: root.any && !root.detached
 
         Item {
             implicitWidth: 14

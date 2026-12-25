@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell.Io
 import qs.common
+import "../common/wallplate.js" as WallPlate
 
 // The "mac" lock screen (Settings → Lock screen → Style), like a Mac's:
 //
@@ -12,7 +13,7 @@ import qs.common
 //
 //
 //                                (you)
-//                                User
+//                                Zain
 //                        ╭ Enter Password  → ╮
 //                                                                 ⏻
 //
@@ -37,13 +38,29 @@ Item {
     property date lockedAt: new Date()
     property date now: new Date()
     property string faceState: "off"        // off | idle | looking | failed
+    // No password for a moment (lock.qml's grace, after the idle lock): a
+    // line under the time says so (0 / 0: none, nothing changes).
+    property int graceSeconds: 0
+    property real graceEnds: 0              // ms since 1970
+    // The unlock morph (Style.unlockMorph): leaving, the time flies to the
+    // bar (LockView's UnlockFlight, a picture of timeItem) while the rest
+    // fades away quicker, without growing.
+    property bool morphing: false
+    readonly property Item timeItem: clock.timeItem
+    // ...and coming in, the time flies down from the bar instead of dropping in.
+    property bool flyIn: false
+    // Workspace depth: where the desktop has the picture (lock.qml), so it
+    // doesn't move as the lock comes and goes; null: centred.
+    property var wallpaperPan: null
+    readonly property var plate: WallPlate.plate(wallpaperPan, Colors.wallpaper, width, height,
+        wallpaperImage.implicitWidth, wallpaperImage.implicitHeight)
 
     signal submit()
     signal power(string name)
     signal faceTry()
 
     // The wallpaper is on screen (or failed to load): the greeter fades in then.
-    readonly property bool pictureReady: wallpaperImage.status === Image.Ready || wallpaperImage.status === Image.Error
+    readonly property bool pictureReady: Style.dots || wallpaperImage.status === Image.Ready || wallpaperImage.status === Image.Error
 
     // How bright the wallpaper is behind each part (0 = dark enough, as it
     // always looked; 1 = bright, the most help): the shade at the top and
@@ -52,7 +69,7 @@ Item {
     readonly property alias light: light
     WallpaperLight {
         id: light
-        path: Colors.wallpaper
+        path: Style.dots ? "" : Colors.wallpaper
         aspect: wallpaperImage.status === Image.Ready && wallpaperImage.implicitHeight > 0
             ? wallpaperImage.implicitWidth / wallpaperImage.implicitHeight : 0
         screenAspect: root.height > 0 ? root.width / root.height : 16 / 10
@@ -150,20 +167,45 @@ Item {
         }
         Image {
             id: wallpaperImage
-            anchors.fill: parent
-            source: Colors.wallpaper !== "" ? "file://" + Colors.wallpaper : ""
+            x: root.plate ? root.plate.x : 0
+            width: root.plate ? root.plate.width : parent.width
+            height: parent.height
+            source: Colors.wallpaper !== "" && !Style.dots ? "file://" + Colors.wallpaper : ""
             sourceSize: Qt.size(root.width, root.height)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: false
         }
 
+        // The dots look: its ground, and the blossom, which stays there as
+        // everything else comes and goes.
+        Loader {
+            anchors.fill: parent
+            active: Style.dots
+            sourceComponent: DotGround {
+                Blossom {
+                    // Between the time and your picture; smaller under what's
+                    // playing and the no-password note, or on a low screen.
+                    readonly property real room: picture.y - stage.userOffset - 22 - from
+                    readonly property real from: Math.max(parent.height * 0.365, clock.y + clock.height + 26
+                        + stage.graceRoom + music.shownAmount * (music.height + 22))
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: Math.round(from)
+                    width: Math.round(Math.min(parent.height * 0.31, room))
+                    visible: width > 90
+                    height: width
+                    pitch: width / 50
+                }
+            }
+        }
+
         // A little darker, more at the top and the bottom where the text is.
         Item {
+            visible: !Style.dots
             anchors.fill: parent
             opacity: root.presence
             Behavior on opacity {
-                NumberAnimation { duration: 600; easing.type: Easing.InOutQuad }
+                NumberAnimation { duration: root.morphing ? 380 : 600; easing.type: Easing.InOutQuad }
             }
 
             Rectangle {
@@ -204,19 +246,33 @@ Item {
         MacClock {
             id: clock
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.round(root.height * 0.075) - (1 - stage.clockIn) * 28
-            size: Math.round(Math.min(150, root.height * 0.15))
+            y: Math.round(root.height * 0.075) - (1 - stage.clockIn) * (root.flyIn ? 0 : 28)
+            size: Style.dots ? Math.round(Math.min(210, root.height * 0.21)) : Math.round(Math.min(150, root.height * 0.15))
             now: root.now
             boost: light.clock
             opacity: stage.clockIn
         }
+
+        // While the lock unlocks without a password: how long for (the
+        // music and the pill make room for it).
+        GraceNote {
+            id: graceNote
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: clock.y + clock.height + 14
+            seconds: root.graceSeconds
+            ends: root.graceEnds
+            shadow: true
+            boost: light.middle
+            opacity: shownAmount * stage.clockIn
+        }
+        readonly property real graceRoom: graceNote.shownAmount * (graceNote.height + 18)
 
         MacNowPlaying {
             id: music
             // Settings → Lock screen → Now playing (both styles).
             property real shownAmount: wanted && Style.lockShowMedia ? 1 : 0
             anchors.horizontalCenter: parent.horizontalCenter
-            y: clock.y + clock.height + 22
+            y: clock.y + clock.height + 22 + stage.graceRoom
             source: background
             area: Qt.rect(x, y, width, height)
             boost: light.middle
@@ -234,7 +290,7 @@ Item {
             id: away
             property real shownAmount: counts.wanted ? 1 : 0
             anchors.horizontalCenter: parent.horizontalCenter
-            y: clock.y + clock.height + 22 + music.shownAmount * (music.height + 12)
+            y: clock.y + clock.height + 22 + music.shownAmount * (music.height + 12) + stage.graceRoom
             width: counts.implicitWidth + 32
             height: 36
             opacity: stage.clockIn * shownAmount * (root.resting ? 0.7 : 1)
@@ -400,11 +456,11 @@ Item {
     // lock.qml waits ~700 ms for this before letting go of the lock.
     states: State {
         when: root.leaving
-        PropertyChanges { target: stage; scale: 1.05; opacity: 0 }
+        PropertyChanges { target: stage; scale: root.morphing ? 1 : 1.05; opacity: 0 }
     }
     transitions: Transition {
         NumberAnimation {
-            target: stage; properties: "scale,opacity"; duration: 480
+            target: stage; properties: "scale,opacity"; duration: root.morphing ? 260 : 480
             easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasizedAccel
         }
     }

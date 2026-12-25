@@ -5,8 +5,12 @@ import qs.services
 
 // One clipboard entry: text (up to two lines) or a picture thumbnail with
 // its size. A ✕ on hover (or the Delete key) forgets it.
+// Style.panelCalm: the glyph's circle stays grey when selected (the row's
+// grey pill says it), the ✕ lines up 12 px in.
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     required property var modelData
     required property int index
@@ -50,7 +54,8 @@ Item {
                 anchors.fill: parent
                 visible: !root.isImage
                 shape: "Cookie4Sided"
-                color: root.selected ? Colors.primary : Style.alpha(Colors.textOnSurface, 0.1)
+                color: root.calm ? Style.alpha(Colors.textOnSurface, Style.fillHover)
+                     : root.selected ? Colors.primary : Style.alpha(Colors.textOnSurface, 0.1)
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
             }
             Icon {
@@ -58,7 +63,8 @@ Item {
                 visible: !root.isImage
                 name: /^https?:\/\//.test(root.modelData.text) ? "link" : "notes"
                 size: 16
-                color: root.selected ? Colors.textOnPrimary : Colors.textOnSurfaceVariant
+                color: root.calm ? (root.selected ? Colors.textOnSurface : Colors.textOnSurfaceVariant)
+                     : root.selected ? Colors.textOnPrimary : Colors.textOnSurfaceVariant
             }
 
             ClippingRectangle {
@@ -96,7 +102,7 @@ Item {
     Clickable {
         id: forget
         anchors.right: parent.right
-        anchors.rightMargin: 6
+        anchors.rightMargin: root.calm ? 8 : 6
         anchors.verticalCenter: parent.verticalCenter
         implicitHeight: 28
         padding: 0

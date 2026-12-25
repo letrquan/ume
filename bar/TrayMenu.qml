@@ -22,10 +22,23 @@ PopupWindow {
             stack = stack.slice(0, -1);
     }
 
+    // The window keeps one size the whole time it is open; the card grows
+    // and shrinks inside it. Resizing an open popup makes Qt and Quickshell
+    // both ask the compositor to move it, and when both asks land together
+    // the compositor answers only the last (Quickshell's). Qt then waits
+    // forever for its own answer and never draws the popup: an invisible
+    // menu that still holds the click grab. The empty part lets clicks
+    // through (mask).
+    readonly property int frameWidth: 360
+    property int frameHeight: 600
+    // Where the card's middle goes, in window coordinates (set on open).
+    property real cardCenter: frameWidth / 2
+
     color: "transparent"
     grabFocus: true
-    implicitWidth: card.width
-    implicitHeight: card.height
+    implicitWidth: frameWidth
+    implicitHeight: frameHeight
+    mask: Region { item: card }
     onVisibleChanged: if (!visible) dismissed()
 
     QsMenuOpener {
@@ -36,10 +49,12 @@ PopupWindow {
     Glass {
         id: card
 
-        width: Math.max(200, Math.min(360, rows.implicitWidth + 12))
-        height: rows.implicitHeight + 12
+        x: Math.max(0, Math.min(root.frameWidth - width, root.cardCenter - width / 2))
+        width: Math.max(200, Math.min(root.frameWidth, rows.implicitWidth + 12))
+        height: Math.min(root.frameHeight, rows.implicitHeight + 12)
+        clip: true
         radius: 18
-        color: Style.alpha(Colors.surfaceContainer, 0.92)
+        color: Style.pane(0.92)
         opacity: 0
         Component.onCompleted: opacity = 1
 

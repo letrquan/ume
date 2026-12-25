@@ -260,10 +260,37 @@ Singleton {
     // ---- New ones: a notification ---------------------------------------------------------
     property var fresh: []              // keys waiting to be announced
     property bool announceNext: false
+    // A drive that went away and is back within this long is the same one
+    // reconnecting (a phone's USB storage drops in and out, a loose cable):
+    // it was announced already, no new notification. By what the drive is,
+    // not its sdX name, which can change when it comes back.
+    readonly property int backWithin: 120000
+    property var goneAt: ({})           // identity → when it went away
+    property var ejected: []            // keys made safe to remove here
+    function identity(d) {
+        return d.model + ":" + d.size;
+    }
 
     function take(list) {
         const before = raw.map(d => d.key);
         const keys = list.map(d => d.key);
+        const now = Date.now();
+        const left = Object.assign({}, goneAt);
+        // Ejected here first (Safe to remove): going away was the point, and
+        // plugging it back in is news again (an earlier drop-out forgotten too).
+        for (const d of raw) {
+            if (keys.includes(d.key))
+                continue;
+            if (ejected.includes(d.key))
+                delete left[identity(d)];
+            else
+                left[identity(d)] = now;
+        }
+        ejected = ejected.filter(k => keys.includes(k));
+        for (const k in left)
+            if (now - left[k] > backWithin)
+                delete left[k];
+        goneAt = left;
         raw = list;
         // Gone: forget what was going on with them.
         const keep = o => {
@@ -315,9 +342,14 @@ Singleton {
     function announce(d) {
         if (!d || !Style.drivesNotify)
             return;
+        const was = goneAt[identity(d)];
+        if (was !== undefined && Date.now() - was <= backWithin) {
+            console.log("drives: " + d.key + " is back within " + Math.round((Date.now() - was) / 1000) + " s: not announced again");
+            return;
+        }
         const body = markupSafe(d.title + " · " + d.sizeText + (d.model !== "" && d.model !== d.title ? " · " + d.model : ""));
         const cmd = ["notify-send", "-a", "Drives", "-i", "drive-removable-media", "-h", "string:category:device.added",
-                     "-A", "open=Open", "-A", "eject=Eject", "--", d.card ? "SD card inserted" : "USB drive plugged in", body];
+                     "-h", "boolean:x-mine-own:true", "-A", "open=Open", "-A", "eject=Eject", "--", d.card ? "SD card inserted" : "USB drive plugged in", body];
         if (dryRun) {
             console.log("drives (dry run):", JSON.stringify(cmd));
             return;
@@ -441,6 +473,7 @@ Singleton {
                 if (code === 0) {
                     setBusy(d.key, "");
                     note(d.key, "Safe to remove");
+                    root.ejected = root.ejected.concat([d.key]);
                     tell("Safe to remove", d.title + " can be unplugged now.");
                     relist();
                     return;
@@ -452,6 +485,7 @@ Singleton {
                     const left = find(d.key)?.inUse ?? [];
                     if (left.length === 0) {
                         note(d.key, "Unmounted: safe to remove");
+                        root.ejected = root.ejected.concat([d.key]);
                         tell(d.title + " is unmounted", "Safe to remove, but it couldn't be powered off: " + why);
                     } else {
                         const what = left[0].mount === "[SWAP]" ? left[0].dev + " is used as swap" : left[0].dev + " is still mounted";

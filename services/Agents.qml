@@ -65,6 +65,9 @@ Singleton {
     // while it works doesn't come here).
     function changed(s) {
         if (s.status === "working") {
+            // Working again: its "done or waiting" card no longer holds.
+            if (s.waiting)
+                clearCard(s);
             s.hold.stop();
             if (!s.armed)
                 s.workingSince = Date.now();
@@ -102,6 +105,7 @@ Singleton {
     // You went to the window: it's seen. While its ✳ is still holding,
     // that stop is seen too.
     function focused(s) {
+        clearCard(s);
         if (s.hold.running) {
             s.hold.stop();
             s.armed = false;
@@ -139,6 +143,10 @@ Singleton {
             property bool waiting: false
             property real since: 0
 
+            // Its own name for its notification (x-mine-agent), so a new stop
+            // takes the place of the last card (services/Notifs.qml).
+            property string key: ""
+
             property Timer hold: Timer {
                 interval: Math.max(1, Style.agentsHold) * 1000
                 onTriggered: root.settled(session)
@@ -146,7 +154,10 @@ Singleton {
 
             onStatusChanged: root.changed(session)
             onActivatedChanged: if (activated) root.focused(session)
-            Component.onCompleted: root.changed(session)
+            Component.onCompleted: {
+                key = "agent-" + Date.now() + "-" + (root.serial++);
+                root.changed(session);
+            }
         }
 
         onObjectAdded: Qt.callLater(root.refresh)
@@ -154,6 +165,16 @@ Singleton {
     }
 
     // ---- Notification ---------------------------------------------------------------
+
+    property int serial: 0
+
+    // You went to the window, or it works again: its card goes from the list
+    // (Style.agentsClearSeen). Like Windows, which clears what you've seen in
+    // the app.
+    function clearCard(s) {
+        if (Style.agentsClearSeen && s.key !== "")
+            Notifs.dismissAgent(s.key);
+    }
 
     function notify(s) {
         const t = s.modelData;
@@ -166,8 +187,12 @@ Singleton {
         // counted on the earlier card ("×2", no popup; services/Notifs.qml).
         const at = Qt.formatTime(new Date(), "HH:mm");
         const cmd = ["notify-send", "-a", "Claude Code", "-i", entry?.icon || "utilities-terminal",
-                     "-h", "boolean:suppress-sound:true", "-A", "default=Show", "-A", "show=Show",
-                     "--", s.name || "Claude Code", "Done or waiting for you at " + at + " (worked " + worked + ")"];
+                     "-h", "boolean:suppress-sound:true", "-h", "boolean:x-mine-own:true", "-A", "default=Show", "-A", "show=Show"];
+        // One card per session (Style.agentsOneCard): Notifs puts this one in
+        // the place of the session's last card.
+        if (Style.agentsOneCard)
+            cmd.push("-h", "string:x-mine-agent:" + s.key);
+        cmd.push("--", s.name || "Claude Code", "Done or waiting for you at " + at + " (worked " + worked + ")");
         console.log("agents: done or waiting:", t?.appId ?? "", "|", s.name);
         notice.createObject(root, { session: s }).exec(cmd);
         if (Style.agentsSound && !Notifs.dnd && !Notifs.fullscreenQuiet)

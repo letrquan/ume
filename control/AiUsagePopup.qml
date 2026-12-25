@@ -20,6 +20,8 @@ import qs.services
 //      Refresh                   Usage settings…
 //
 // Everything comes from services/AiUsage.qml (checked while this is open).
+// Style.panelCalm: the rings in the text color while under the warning
+// (warn / critical keep their colors), rows radiusS, 8 px in.
 Column {
     id: root
 
@@ -39,8 +41,8 @@ Column {
     }
 
     StyledText {
-        x: 6
-        width: parent.width - 12
+        x: Style.panelCalm ? 8 : 6
+        width: parent.width - (Style.panelCalm ? 16 : 12)
         visible: !AiUsage.any
         topPadding: 6
         bottomPadding: 6
@@ -96,14 +98,14 @@ Column {
             height: 26
 
             StyledText {
-                x: 6
+                x: Style.panelCalm ? 8 : 6
                 anchors.verticalCenter: parent.verticalCenter
                 text: block.source?.title ?? ""
                 role: "title"
             }
             StyledText {
                 anchors.right: parent.right
-                anchors.rightMargin: 6
+                anchors.rightMargin: Style.panelCalm ? 8 : 6
                 anchors.verticalCenter: parent.verticalCenter
                 text: block.source?.plan ?? ""
                 color: Colors.textOnSurfaceVariant
@@ -112,10 +114,10 @@ Column {
 
         // The big rings: the first two windows (Claude: 5-hour and weekly).
         Row {
-            x: 6
+            x: Style.panelCalm ? 8 : 6
             topPadding: 6
             bottomPadding: 4
-            spacing: 18
+            spacing: Style.panelCalm ? 16 : 18
             visible: block.wins.length > 0
 
             Repeater {
@@ -135,7 +137,7 @@ Column {
                             thickness: 6
                             gap: 0
                             value: modelData.percent / 100
-                            color: AiUsage.colorOf(modelData.severity)
+                            color: Style.panelCalm && modelData.severity === "normal" ? Colors.textOnSurface : AiUsage.colorOf(modelData.severity)
                             opacity: block.source?.phase === "ok" ? 1 : 0.45
                         }
                         StyledText {
@@ -168,7 +170,7 @@ Column {
 
                 StyledText {
                     id: limitName
-                    x: 6
+                    x: Style.panelCalm ? 8 : 6
                     anchors.verticalCenter: parent.verticalCenter
                     width: 104
                     text: block.source?.service === "claude" && index >= 2 ? modelData.label + " (weekly)" : modelData.label
@@ -177,7 +179,7 @@ Column {
                 }
                 StyledText {
                     id: limitPercent
-                    x: 114
+                    x: Style.panelCalm ? 116 : 114
                     width: 40
                     anchors.verticalCenter: parent.verticalCenter
                     horizontalAlignment: Text.AlignRight
@@ -188,7 +190,7 @@ Column {
                 }
                 StyledText {
                     anchors.right: parent.right
-                    anchors.rightMargin: 6
+                    anchors.rightMargin: Style.panelCalm ? 8 : 6
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 166 - 6
                     horizontalAlignment: Text.AlignRight
@@ -207,14 +209,14 @@ Column {
             visible: block.breakdown.length > 0
 
             StyledText {
-                x: 6
+                x: Style.panelCalm ? 8 : 6
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Last 7 days"
                 color: Colors.textOnSurfaceVariant
             }
             StyledText {
                 anchors.right: parent.right
-                anchors.rightMargin: 6
+                anchors.rightMargin: Style.panelCalm ? 8 : 6
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - 110
                 horizontalAlignment: Text.AlignRight
@@ -225,8 +227,8 @@ Column {
         }
 
         StyledText {
-            x: 6
-            width: block.width - 12
+            x: Style.panelCalm ? 8 : 6
+            width: block.width - (Style.panelCalm ? 16 : 12)
             topPadding: 2
             bottomPadding: 4
             text: {
@@ -255,9 +257,10 @@ Column {
 
         Rectangle {
             anchors.fill: parent
-            radius: 8
+            radius: Style.panelCalm ? Style.radiusS : 8
             color: Colors.textOnSurface
-            opacity: action.pressed ? Style.pressTint : action.containsMouse ? Style.hoverTint : 0
+            opacity: Style.panelCalm ? Style.hoverFill(action.containsMouse, action.pressed)
+                : action.pressed ? Style.pressTint : action.containsMouse ? Style.hoverTint : 0
             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
         StyledText {
@@ -272,8 +275,8 @@ Column {
         height: 13
 
         Rectangle {
-            x: 6
-            width: parent.width - 12
+            x: Style.panelCalm ? 8 : 6
+            width: parent.width - (Style.panelCalm ? 16 : 12)
             height: 1
             anchors.verticalCenter: parent.verticalCenter
             color: Style.alpha(Colors.textOnSurface, 0.1)

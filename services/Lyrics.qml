@@ -295,6 +295,7 @@ Singleton {
 
     function start(url) {
         fetch.out = "";
+        fetch.err = "";
         fetch.code = -1;
         fetch.parts = 0;
         fetch.command = curl.concat([url]);
@@ -308,6 +309,7 @@ Singleton {
         property var want: null
         property string stage: ""
         property string out: ""
+        property string err: ""
         property int code: -1
         property int parts: 0
         property bool queued: false
@@ -318,15 +320,37 @@ Singleton {
                 fetch.part();
             }
         }
+        // curl -S: its one line on what went wrong ("curl: (22) The
+        // requested URL returned error: 404").
+        stderr: StdioCollector {
+            onStreamFinished: {
+                fetch.err = text;
+                fetch.part();
+            }
+        }
         onExited: (code, status) => {
             fetch.code = code;
             fetch.part();
         }
-        // Both the answer and the exit code are in.
+        // The answer, curl's complaint and the exit code are all in.
         function part() {
-            if (++parts === 2)
+            if (++parts === 3)
                 root.answered();
         }
+    }
+
+    // curl -f exits 22 for any HTTP answer from 400 up: the status it got, or 0.
+    function httpStatus(f) {
+        const m = f.code === 22 ? /error: (\d{3})/.exec(f.err) : null;
+        return m ? Number(m[1]) : 0;
+    }
+    // What went wrong, for the log: lrclib's answer, or why curl got none.
+    function trouble(f) {
+        const http = httpStatus(f);
+        if (http > 0)
+            return "lrclib answered HTTP " + http;
+        const line = String(f.err).trim().split("\n").pop().replace(/^curl: (\(\d+\) )?/, "");
+        return "can't reach lrclib (curl exit " + f.code + (line !== "" ? ": " + line : "") + ")";
     }
 
     function answered() {
@@ -348,11 +372,20 @@ Singleton {
             if (f.code === 0 && Array.isArray(data)) {
                 const best = Lyr.choose(data, f.want);
                 entry = best ? entryFrom(best) : { v: 1, at: Date.now(), found: false };
+            } else {
+                // lrclib said no to the question itself (404, 400…): it has
+                // none for this song, and asking again won't change that. Busy
+                // (408, 429) or broken (5xx) is like offline: try later.
+                const http = httpStatus(f);
+                if (http >= 400 && http < 500 && http !== 408 && http !== 429) {
+                    console.log("lyrics: " + trouble(f) + " to the search: none for this song");
+                    entry = { v: 1, at: Date.now(), found: false };
+                }
             }
         }
         if (entry === null) {
-            // Offline, or lrclib is down: say so quietly; no retry here.
-            console.log("lyrics: can't reach lrclib (curl exit " + f.code + ")");
+            // Offline, or lrclib is down or busy: say so quietly; no retry here.
+            console.log("lyrics: " + trouble(f));
             if (f.forKey === forKey) {
                 status = "offline";
                 failedAt = Date.now();

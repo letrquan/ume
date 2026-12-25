@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs.common
 import qs.services
 
@@ -17,8 +18,12 @@ Reveal {
     shown: Style.showVisualizer && Visualizer.playing
 
     // Counted in while really visible (a hidden bar item or island doesn't
-    // keep cava running).
-    readonly property bool wanted: visible && shown
+    // keep cava running), and not while nobody can see it: the screen is off
+    // (Idle) or a fullscreen window (a film) covers this bar. Then cava and
+    // the redraws stop, and the bars wait as dots.
+    readonly property bool covered: Idle.screenOff
+        || (Fullscreen.active && Fullscreen.monitor !== "" && Fullscreen.monitor === (QsWindow.window?.screen?.name ?? ""))
+    readonly property bool wanted: visible && shown && !covered
     property bool counted: false
     onWantedChanged: count()
     Component.onCompleted: count()
@@ -31,15 +36,26 @@ Reveal {
     }
 
     Item {
-        implicitWidth: Visualizer.bars * (root.barWidth + root.gap) + 6
+        implicitWidth: (Style.dots ? dots.implicitWidth : Visualizer.bars * (root.barWidth + root.gap)) + 6
         implicitHeight: Style.itemHeight
 
+        // The dots look: one shader, whole dots (common/DotBars.qml).
+        Loader {
+            id: dots
+            anchors.centerIn: parent
+            active: Style.dots
+            sourceComponent: DotBars {
+                columns: Visualizer.bars
+                levels: Visualizer.levels
+            }
+        }
         Row {
+            visible: !Style.dots
             anchors.centerIn: parent
             spacing: root.gap
 
             Repeater {
-                model: Visualizer.bars
+                model: Style.dots ? 0 : Visualizer.bars
 
                 Rectangle {
                     required property int index

@@ -255,7 +255,7 @@ Singleton {
         const body = markupSafe(r.artist + (r.album !== "" ? " · " + r.album : ""));
         const cmd = ["notify-send", "-a", "Name that song", "-i", "audio-x-generic"]
             .concat(cover !== "" ? ["-h", "string:image-path:" + cover] : [])
-            .concat(["-A", "copy=Copy", "-A", "youtube=YouTube", "-A", "spotify=Spotify", "--", r.title, body]);
+            .concat(["-h", "boolean:x-mine-own:true", "-A", "copy=Copy", "-A", "youtube=YouTube", "-A", "spotify=Spotify", "--", r.title, body]);
         if (dryRun) {
             console.log("song (dry run):", cmd.join(" "));
             return;

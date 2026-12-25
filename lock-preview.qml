@@ -15,6 +15,9 @@ import qs.lock
 // "While you were away" reads MINE_NOTIF_HISTORY (else the real list, read
 // only) for what came in since MINE_LOCK_PREVIEW_SINCE (ms since 1970;
 // default: the preview's start).
+// MINE_LOCK_PREVIEW_GRACE=N: instead, the lock after an idle lock with
+// N s without the password (lock.qml's grace): its note coming in, running
+// out, and gone.
 ShellRoot {
     settings.watchFiles: false
 
@@ -38,8 +41,22 @@ ShellRoot {
             }
         }
 
+        // No password for a moment (MINE_LOCK_PREVIEW_GRACE s).
+        readonly property int grace: Number(Quickshell.env("MINE_LOCK_PREVIEW_GRACE") ?? 0) || 0
+        readonly property var graceSteps: [
+            [60, "00-open-60", () => {}],
+            [1000, "00-open-1000", () => {}],
+            [1050, "", () => { view.graceSeconds = win.grace; view.graceEnds = Date.now() + win.grace * 1000; }],
+            [1150, "11-grace-in-100", () => {}],
+            [1700, "11-grace-on", () => {}],
+            [1050 + win.grace * 500, "11-grace-half", () => {}],
+            [1050 + win.grace * 1000, "", () => { view.graceSeconds = 0; view.graceEnds = 0; }],
+            [1250 + win.grace * 1000, "12-grace-out-200", () => {}],
+            [1900 + win.grace * 1000, "12-grace-over", () => {}]
+        ]
+
         // [time ms, picture name ("" = none), what to do]
-        readonly property var steps: [
+        readonly property var steps: win.grace > 0 ? graceSteps : [
             [60, "00-open-60", () => {}],
             [200, "00-open-200", () => {}],
             [400, "00-open-400", () => {}],
@@ -92,7 +109,7 @@ ShellRoot {
                         win.contentItem.grabToImage(r => r.saveToFile(win.outDir + "/" + name + ".png"));
                     }
                 }
-                if (win.step >= win.steps.length && win.elapsed > 9500)
+                if (win.step >= win.steps.length && win.elapsed > win.steps[win.steps.length - 1][0] + 400)
                     Qt.quit();
             }
         }

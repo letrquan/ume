@@ -58,6 +58,8 @@ Column {
                 readonly property string tileId: modelData.tileId
                 readonly property bool listed: root.order.includes(tileId)
                 readonly property int slot: root.shown.indexOf(tileId)
+                // The keys' Tab order (control/KeyNav.qml): by place, not by this list.
+                readonly property int navOrder: slot
                 // (Only asked for listed tiles: what it reads starts nothing for the others.)
                 readonly property bool ready: listed && root.availableNow(tileId)
                 property bool dragging: false
@@ -83,6 +85,8 @@ Column {
                 Loader {
                     id: tile
                     anchors.fill: parent
+                    // Editing: the keys skip the tile itself (its clicks do nothing).
+                    readonly property string navKind: root.editing ? "skip" : ""
                     // Made while listed, like the old fixed tiles (the phone
                     // and Tailscale ones start their checks this way).
                     active: cell.listed

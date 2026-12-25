@@ -33,7 +33,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "mine-sysmon"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: SysmonState.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (SysmonState.open && !view.deferKeys) || view.keepKeys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // While open, the whole screen takes clicks (outside the popup =
     // close); while shrinking back, clicks already go to your windows.

@@ -20,6 +20,18 @@ Item {
     // ...as a near-black island (Style.barIslandDark) instead of glass.
     readonly property bool dark: keepGlass && Style.barJoined && Style.barIslandDark
     readonly property bool hovered: hover.hovered
+    // The middle island as a drop of water (bar/IslandDrop.qml,
+    // bar/IslandGestures.qml): its glass hidden while the goo draws it
+    // instead (the very same look), and what's inside slid sideways to
+    // another activity, faded while it's pulled down, and cut to the
+    // island while it slides.
+    property bool shapeHidden: false
+    property real contentShift: 0
+    property real contentFade: 1
+    property bool clipContent: false
+    // What's inside, as one item (a picture of it is taken for the pulled
+    // island's stand-in, bar/IslandPeek.qml).
+    readonly property Item faceItem: face
 
     implicitWidth: row.implicitWidth + Style.islandPadding * 2
     implicitHeight: Style.islandHeight
@@ -37,36 +49,44 @@ Item {
 
     Glass {
         anchors.fill: parent
-        visible: !root.hidden && (!Style.barJoined || root.keepGlass) && !root.dark
+        visible: !root.hidden && !root.shapeHidden && (!Style.barJoined || root.keepGlass) && !root.dark
     }
     Rectangle {
         anchors.fill: parent
-        visible: !root.hidden && root.dark
+        visible: !root.hidden && !root.shapeHidden && root.dark
         radius: Style.islandRadius
-        color: Style.alpha(Colors.surfaceContainerLowest, Style.barIslandOpacity)
+        color: Style.barIslandFill
         border.width: 1
-        border.color: "#0affffff"
+        border.color: Style.barIslandEdge
     }
     // In one bar (Style.barStyle) the bar is the glass; the island is a
     // group inside it, with a soft pill behind (Style.barGroups) or none.
     Rectangle {
         anchors.fill: parent
-        visible: !root.hidden && Style.barJoined && Style.barGroups && !root.keepGlass
+        visible: !root.hidden && !root.shapeHidden && Style.barJoined && Style.barGroups && !root.keepGlass
         radius: Style.islandRadius
         color: Style.alpha(Colors.textOnSurface, Style.barGroupTint)
     }
 
-    Row {
-        id: row
-        anchors.centerIn: parent
-        spacing: Style.islandSpacing
-        opacity: root.hidden ? 0 : 1
+    Item {
+        id: face
+        anchors.fill: parent
+        clip: root.clipContent
+        opacity: root.contentFade
 
-        Behavior on opacity {
-            NumberAnimation {
-                duration: root.hidden ? Motion.contentOut : Motion.contentIn
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: root.hidden ? Motion.emphasizedAccel : Motion.emphasizedDecel
+        Row {
+            id: row
+            anchors.centerIn: parent
+            spacing: Style.islandSpacing
+            opacity: root.hidden ? 0 : 1
+            transform: Translate { x: root.contentShift }
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: root.hidden ? Motion.contentOut : Motion.contentIn
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: root.hidden ? Motion.emphasizedAccel : Motion.emphasizedDecel
+                }
             }
         }
     }

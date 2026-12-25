@@ -4,6 +4,7 @@ import qs.common
 // One key on the cheat sheet, drawn like a keycap: a soft rounded chip with
 // a darker lip at the bottom. `icon` (Material Symbols) goes before the text
 // (⌘ for Super, a hand for touchpad gestures, a mouse for mouse binds).
+// Style.panelCalm: corners 6, the scale's smallest.
 Item {
     id: root
 
@@ -18,14 +19,14 @@ Item {
         width: parent.width
         height: Style.cheatSheetChipHeight
         y: 2
-        radius: 7
+        radius: Style.panelCalm ? 6 : 7
         color: Style.alpha(Colors.shadow, 0.35)
     }
 
     Rectangle {
         width: parent.width
         height: Style.cheatSheetChipHeight
-        radius: 7
+        radius: Style.panelCalm ? 6 : 7
         color: Qt.tint(Colors.surfaceContainerHighest, Style.alpha(Colors.textOnSurface, 0.06))
         border.width: 1
         border.color: Style.alpha(Colors.textOnSurface, 0.10)

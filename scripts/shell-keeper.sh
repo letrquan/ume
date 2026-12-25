@@ -16,8 +16,8 @@
 #   first 10 s inside the same process, where this can't see it, and leaves
 #   the crashed one's helpers (gdbus, udevadm, wl-paste...) running next to
 #   the new ones. A crash leaves a core dump instead (coredumpctl), not
-#   Quickshell's report. qs-lock unsets it, so the lock screen the shell
-#   starts keeps Quickshell's handler.
+#   Quickshell's report. The lock screen has it off too: qs-lock runs it
+#   under scripts/lock-keeper.sh, which starts it again after a crash.
 # - It quit with 0: stopped on purpose (`qs kill -c mine`), or another
 #   instance was running already (qs -n). Not started again; this ends too.
 # - `mine stop`, `mine restart` and deploy.sh end this first (TERM: the shell
@@ -46,11 +46,23 @@ every=${MINE_KEEPER_PING:-30}
 grace=${MINE_KEEPER_GRACE:-60}
 run=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 dir=$run/$config-keeper
+ipc_sock=${MINE_IPC_SOCKET:-$run/qs-$config.sock}
+has_socat=0
+command -v socat >/dev/null 2>&1 && has_socat=1
 mkdir -p "$dir"
 
 log() {
     echo "$(date '+%F %T') $*" >>"$dir/keeper.log"
 }
+
+# The shell's log without Discord's flood: its tray icon answers every
+# IconName read with an error ("error occurred in Get"), two WARN lines per
+# icon change, ~1,700 a day. So Quickshell's D-Bus property warnings are
+# muted (that hides the same read errors from other apps' tray icons and
+# players too). A Qt logging rule, added to any the session has; the
+# category is Quickshell's own, so the apps the shell starts don't care.
+# (Not `qs --log-rules`: `mine` knows the shell by its exact command line.)
+log_rules="${QT_LOGGING_RULES:+$QT_LOGGING_RULES;}quickshell.dbus.properties.warning=false"
 
 # One at a time. Nothing started from here may keep fd 9 (hence the 9>&-
 # below): a crashed shell's leftover holding it would turn the next keeper
@@ -143,13 +155,31 @@ watch() {
             continue
             ;;
         esac
-        timeout -k 1 5 qs ipc -c "$config" call idle ping >"$dir/pong" 2>/dev/null 9>&- &
-        helper=$!
-        wait "$helper"
-        helper=""
-        if [ "$(cat "$dir/pong" 2>/dev/null)" = pong ]; then
-            misses=0
-            continue
+        # Fast path: one line over the shell's own Unix socket (~5 ms, zero
+        # Qt6 spawn) instead of `qs ipc` (~150 ms every 30 s). Fall back to
+        # `qs ipc` only if socat is missing, the socket is absent, or an older
+        # shell answered "no" (idle not in quickHandlers).
+        local answered=""
+        if [ "$has_socat" = 1 ] && [ -S "$ipc_sock" ]; then
+            timeout -k 1 5 socat -t 5 -T 5 - "UNIX-CONNECT:$ipc_sock,shut-none" <<<'idle ping' >"$dir/pong" 2>/dev/null 9>&- &
+            helper=$!
+            wait "$helper"
+            helper=""
+            answered=$(cat "$dir/pong" 2>/dev/null)
+            if [ "$answered" = pong ]; then
+                misses=0
+                continue
+            fi
+        fi
+        if [ "$has_socat" = 0 ] || [ ! -S "$ipc_sock" ] || [ "$answered" = no ]; then
+            timeout -k 1 5 qs ipc -c "$config" call idle ping >"$dir/pong" 2>/dev/null 9>&- &
+            helper=$!
+            wait "$helper"
+            helper=""
+            if [ "$(cat "$dir/pong" 2>/dev/null)" = pong ]; then
+                misses=0
+                continue
+            fi
         fi
         # Ended meanwhile: the next wait has it.
         case $(shell_state) in
@@ -188,7 +218,9 @@ while :; do
         log "the compositor is gone (logout?): ending"
         exit 0
     fi
-    QS_DISABLE_CRASH_HANDLER=1 qs -c "$config" -n </dev/null >/dev/null 2>&1 9>&- &
+    mesa_glthread=false \
+    MALLOC_CONF="${MALLOC_CONF:-background_thread:true,narenas:1,dirty_decay_ms:250,muzzy_decay_ms:0}" \
+    QT_LOGGING_RULES=$log_rules QS_DISABLE_CRASH_HANDLER=1 qs -c "$config" -n </dev/null >/dev/null 2>&1 9>&- &
     shell=$!
     echo "$shell" >"$dir/shell"
     started=$EPOCHSECONDS

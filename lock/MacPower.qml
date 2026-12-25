@@ -83,9 +83,12 @@ Item {
             height: root.button
             radius: width / 2
             readonly property real a: tap.pressed ? 0.36 : hover.hovered ? 0.28 : 0.18
-            color: Qt.rgba(1 - root.boost, 1 - root.boost, 1 - root.boost, a * (1 - root.boost) + (a + 0.2) * root.boost)
+            // (The dots look: a plain dark button, white while it's open.)
+            readonly property bool white: Style.dots && btn.turn > 0
+            color: white ? Colors.textOnSurface : Style.dots ? Qt.lighter(Style.dotButton, hover.hovered ? 1.5 : 1)
+                : Qt.rgba(1 - root.boost, 1 - root.boost, 1 - root.boost, a * (1 - root.boost) + (a + 0.2) * root.boost)
             border.color: Qt.rgba(1, 1, 1, 0.22)
-            border.width: 1
+            border.width: Style.dots ? 0 : 1
             scale: tap.pressed ? 0.92 : 1
             Behavior on color { ColorAnimation { duration: Motion.fast } }
             Behavior on scale {
@@ -96,7 +99,7 @@ Item {
                 anchors.centerIn: parent
                 name: btn.icon
                 size: 20
-                color: "white"
+                color: disc.white ? Colors.surface : "white"
                 rotation: btn.turn
                 Behavior on rotation {
                     NumberAnimation { duration: Motion.normal; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.defaultSpatial }

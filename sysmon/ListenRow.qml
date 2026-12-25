@@ -29,6 +29,9 @@ MouseArea {
 
     implicitHeight: 30
     hoverEnabled: true
+    // Style.panelCalm: the row's corners radiusS, grey hover fills, symbols
+    // iconS, 8 px in.
+    readonly property bool calm: Style.panelCalm
     cursorShape: Qt.PointingHandCursor
     onClicked: {
         if (!listener)
@@ -39,16 +42,16 @@ MouseArea {
 
     Rectangle {
         anchors.fill: parent
-        radius: 12
+        radius: root.calm ? Style.radiusS : 12
         color: Colors.textOnSurface
-        opacity: root.containsMouse ? Style.hoverTint : 0
+        opacity: root.calm ? (root.containsMouse ? Style.fillHover : 0) : root.containsMouse ? Style.hoverTint : 0
         Behavior on opacity { NumberAnimation { duration: Motion.fast } }
     }
 
     // ---- icon + name ----------------------------------------------------------------
     Item {
         id: iconBox
-        x: 6
+        x: root.calm ? 8 : 6
         anchors.verticalCenter: parent.verticalCenter
         width: 22
         height: 22
@@ -64,12 +67,12 @@ MouseArea {
             anchors.fill: parent
             visible: root.entry === null
             radius: width / 2
-            color: Style.alpha(Colors.textOnSurface, 0.08)
+            color: Style.dots ? "transparent" : Style.alpha(Colors.textOnSurface, root.calm ? Style.fillHover : 0.08)
 
             Icon {
                 anchors.centerIn: parent
                 name: "lan"
-                size: 14
+                size: root.calm ? Style.iconS : 14
                 color: Colors.textOnSurfaceVariant
             }
         }
@@ -105,7 +108,7 @@ MouseArea {
         width: 104
         height: 22
         radius: height / 2
-        color: exposed ? Style.alpha(Colors.error, 0.16) : Style.alpha(Colors.textOnSurface, 0.07)
+        color: Style.dots ? (exposed ? Style.dotButton : "transparent") : exposed ? Style.alpha(Colors.error, 0.16) : Style.alpha(Colors.textOnSurface, root.calm ? Style.fillRest : 0.07)
         opacity: root.showButtons ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: Motion.fast } }
 
@@ -118,7 +121,7 @@ MouseArea {
                 : root.listener.scope === "local" ? "this computer"
                 : root.listener.address
             role: "label"
-            color: place.exposed ? Colors.error : Colors.textOnSurfaceVariant
+            color: place.exposed ? (Style.dots ? Colors.textOnSurface : Colors.error) : Colors.textOnSurfaceVariant
         }
     }
 
@@ -149,12 +152,12 @@ MouseArea {
                 anchors.fill: parent
                 radius: height / 2
                 color: Colors.textOnSurface
-                opacity: copyButton.containsMouse ? Style.pressTint : 0
+                opacity: copyButton.containsMouse ? (root.calm ? Style.hoverFill(true, copyButton.pressed) : Style.pressTint) : 0
             }
             Icon {
                 anchors.centerIn: parent
                 name: root.copied ? "check" : "content_copy"
-                size: 14
+                size: root.calm ? Style.iconS : 14
                 color: root.copied ? Colors.primary : Colors.textOnSurfaceVariant
             }
         }
@@ -182,14 +185,14 @@ MouseArea {
                 anchors.fill: parent
                 radius: height / 2
                 color: root.askingHere ? Colors.error : Colors.textOnSurface
-                opacity: root.askingHere ? 1 : stopButton.containsMouse ? Style.pressTint : 0
+                opacity: root.askingHere ? 1 : stopButton.containsMouse ? (root.calm ? Style.hoverFill(true, stopButton.pressed) : Style.pressTint) : 0
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
             }
             Icon {
                 anchors.centerIn: parent
                 visible: !root.askingHere
                 name: "close"
-                size: 14
+                size: root.calm ? Style.iconS : 14
                 color: stopButton.containsMouse ? Colors.error : Colors.textOnSurfaceVariant
             }
             StyledText {

@@ -13,7 +13,7 @@ if [ "$MINE_PICKER_DRYRUN" = 1 ]; then
     notify() { echo "color-notify (dry run): notify-send $*" >&2; echo "${ANSWER:-}"; }
     copy() { echo "color-notify (dry run): wl-copy $*"; }
 else
-    notify() { notify-send "$@"; }
+    notify() { notify-send -h boolean:x-mine-own:true "$@"; }
     copy() { wl-copy -- "$1"; }
 fi
 

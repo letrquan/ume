@@ -25,7 +25,19 @@ Singleton {
     // Only the shell itself: the files Wallpaper.qml writes (GTK, mango,
     // foot, the lock) always get the wallpaper's.
     property var art: ({})
-    readonly property var v: Object.assign({}, c, art)
+    // The dots look (Style.skin "dots"): its greys instead of both.
+    readonly property var v: Style.dots ? dotColors : Object.assign({}, c, art)
+    readonly property var dotColors: ({
+        primary: "#f3f3f3", textOnPrimary: "#000000", primaryContainer: "#2b2b2b", textOnPrimaryContainer: "#f3f3f3",
+        secondary: "#ababab", textOnSecondary: "#000000", secondaryContainer: "#1e1e1e", textOnSecondaryContainer: "#f3f3f3",
+        tertiary: "#ababab", textOnTertiary: "#000000", tertiaryContainer: "#2b2b2b", textOnTertiaryContainer: "#f3f3f3",
+        error: "#ee3b43", textOnError: "#ffffff", errorContainer: "#3a0e10", textOnErrorContainer: "#ffc9cb",
+        surface: "#000000", textOnSurface: "#f3f3f3", surfaceVariant: "#2b2b2b", textOnSurfaceVariant: "#ababab",
+        surfaceContainerLowest: "#0e0e0e", surfaceContainerLow: "#141414", surfaceContainer: "#191919",
+        surfaceContainerHigh: "#212121", surfaceContainerHighest: "#2b2b2b",
+        outline: "#8c8c8c", outlineVariant: "#2b2b2b", shadow: "#000000", scrim: "#000000",
+        inverseSurface: "#f3f3f3", inverseOnSurface: "#111111"
+    })
 
     readonly property string wallpaper: c.wallpaper ?? ""
     property color primary: v.primary ?? "#aacbe0"

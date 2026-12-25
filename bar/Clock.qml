@@ -20,6 +20,7 @@ Clickable {
     property font digitFont
     digitFont.family: Style.font
     digitFont.pixelSize: Style.clockSize
+    digitFont.weight: Style.dots ? Font.Medium : Font.Normal    // (as StyledText)
     digitFont.variableAxes: ({ "wght": 700, "ROND": 100 })
     digitFont.features: ({ "tnum": 1 })
 
@@ -45,7 +46,20 @@ Clickable {
         precision: SystemClock.Minutes
     }
 
+    // The unlock morph (Style.unlockMorph, services/UnlockMorph.qml): where
+    // these digits and their island are, for the lock's clock to land on.
+    readonly property string screenName: QsWindow.window?.screen?.name ?? ""
+    readonly property bool morphTracked: Style.unlockMorph && screenName !== ""
+    function morphTrack() {
+        if (morphTracked)
+            UnlockMorph.track(screenName, digits, parent?.island ?? null);
+    }
+    onMorphTrackedChanged: morphTrack()
+    Component.onCompleted: morphTrack()
+    Component.onDestruction: if (morphTracked) UnlockMorph.untrack(screenName, digits)
+
     Row {
+        id: digits
         anchors.verticalCenter: parent.verticalCenter
 
         RollingDigit { digit: root.hh[0]; font: root.digitFont }
@@ -53,7 +67,7 @@ Clickable {
         Text {
             text: ":"
             font: root.digitFont
-            color: Colors.primary
+            color: Style.clockAccent ? Colors.primary : Colors.textOnSurface
             renderType: Text.NativeRendering
         }
         RollingDigit { digit: root.mm[0]; font: root.digitFont }
@@ -65,7 +79,7 @@ Clickable {
         visible: !Style.clock24h
         text: root.time12.substring(3)
         role: "micro"
-        color: Colors.primary
+        color: Style.clockAccent ? Colors.primary : Colors.textOnSurfaceVariant
     }
 
     StyledText {

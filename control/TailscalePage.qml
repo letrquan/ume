@@ -3,7 +3,8 @@ import qs.common
 import qs.services
 
 // Tailscale: the switch up top (once you're its operator), this laptop
-// with its address, the other devices on your tailnet (online first, the
+// with its address, your own machines and how they're doing (services/
+// Machines.qml), the other devices on your tailnet (online first, the
 // ones gone for a while folded away), and the exit node when a device
 // offers one. Click a device: its address is copied (Style.tailscaleCopy:
 // the IP or its MagicDNS name; right click or a long press: the other).
@@ -13,8 +14,9 @@ Column {
     spacing: 6
 
     property bool showOld: false
-    readonly property var recent: Tailscale.peers.filter(p => !Tailscale.isOld(p))
-    readonly property var old: Tailscale.peers.filter(p => Tailscale.isOld(p))
+    readonly property var others: Tailscale.peers.filter(p => !Machines.isMine(p))
+    readonly property var recent: others.filter(p => !Tailscale.isOld(p))
+    readonly property var old: others.filter(p => Tailscale.isOld(p))
     readonly property var me: Tailscale.self
 
     // Who may change things can change behind our back (sudo in a
@@ -22,8 +24,12 @@ Column {
     Component.onCompleted: {
         Tailscale.use("open", true);
         Tailscale.readPrefs();
+        Machines.use(true);
     }
-    Component.onDestruction: Tailscale.use("open", false)
+    Component.onDestruction: {
+        Tailscale.use("open", false);
+        Machines.use(false);
+    }
 
     function detailOf(d) {
         if (Tailscale.copied.id === d.id)
@@ -46,6 +52,7 @@ Column {
             onClicked: {
                 Tailscale.refresh();
                 Tailscale.readPrefs();
+                Machines.refresh();
             }
             Icon { name: "refresh"; size: 18 }
         }
@@ -60,7 +67,7 @@ Column {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: mouse => Tailscale.copy(root.me, mouse.button === Qt.RightButton)
+        onClicked: mouse => Tailscale.copy(root.me, mouse?.button === Qt.RightButton)
         onPressAndHold: Tailscale.copy(root.me, true)
 
         Rectangle {
@@ -266,11 +273,35 @@ Column {
         }
     }
 
+    // ---- Your machines: how they're doing ----------------------------------------------------
+    // (By name, which stays: the peers are new objects at every look.)
+    StyledText {
+        x: 8
+        visible: Tailscale.running && Machines.here.length > 0
+        text: "Your machines"
+        role: "label"
+        color: Colors.textOnSurfaceVariant
+    }
+    Column {
+        width: parent.width
+        spacing: 2
+        visible: Tailscale.running && Machines.here.length > 0
+
+        Repeater {
+            model: Machines.names
+            MachineRow {
+                required property string modelData
+                width: root.width
+                name: modelData
+            }
+        }
+    }
+
     // ---- The other devices -----------------------------------------------------------------
     StyledText {
         x: 8
-        visible: Tailscale.peers.length > 0
-        text: "Devices"
+        visible: root.others.length > 0
+        text: Machines.here.length > 0 ? "Other devices" : "Devices"
         role: "label"
         color: Colors.textOnSurfaceVariant
     }
@@ -278,7 +309,7 @@ Column {
     Flickable {
         width: parent.width
         height: Math.min(contentHeight, 6 * 50)
-        visible: Tailscale.peers.length > 0
+        visible: root.others.length > 0
         contentHeight: list.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -335,7 +366,7 @@ Column {
         detail: root.detailOf(d)
         opacity: d.online ? 1 : 0.6
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: mouse => Tailscale.copy(d, mouse.button === Qt.RightButton)
+        onClicked: mouse => Tailscale.copy(d, mouse?.button === Qt.RightButton)
         onPressAndHold: Tailscale.copy(d, true)
     }
 

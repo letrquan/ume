@@ -3,7 +3,9 @@
 //
 // days: { "YYYY-MM-DD": { "<app id>": seconds } }. The dates are local (a
 // day starts at your midnight, not UTC's), so a stretch over midnight is
-// split between the two days.
+// split between the two days. A terminal's time by project has the same
+// shape ({ "YYYY-MM-DD": { "<project>": seconds } }, "projects" in the
+// file), so the same functions count, merge, trim and read it.
 .pragma library
 
 function pad(n) {
@@ -78,9 +80,10 @@ function validApp(app) {
     return typeof app === "string" && app.length > 0 && app.length <= 200 && !/[\u0000-\u001f\u007f]/.test(app);
 }
 
-// The saved file back into days; anything odd in it is left out. null when
-// it isn't JSON at all.
-function parse(text) {
+// The saved file back into days (`part`: "projects" for the terminal's
+// projects); anything odd in it is left out. null when it isn't JSON at
+// all.
+function parse(text, part) {
     let data;
     try {
         data = JSON.parse(text);
@@ -88,7 +91,7 @@ function parse(text) {
         return null;
     }
     const out = {};
-    const days = data?.days;
+    const days = data?.[part || "days"];
     if (!days || typeof days !== "object" || Array.isArray(days))
         return out;
     for (const key of Object.keys(days)) {
@@ -106,19 +109,26 @@ function parse(text) {
     return out;
 }
 
-// What goes into the file (tenths of a second are plenty).
-function serialize(days) {
-    const out = {};
-    for (const key of Object.keys(days).sort()) {
-        const day = {};
-        for (const app of Object.keys(days[key])) {
-            const s = Math.round(days[key][app] * 10) / 10;
-            if (s > 0)
-                day[app] = s;
+// What goes into the file (tenths of a second are plenty); `projects`
+// (optional) goes in next to the days.
+function serialize(days, projects) {
+    const rounded = all => {
+        const out = {};
+        for (const key of Object.keys(all).sort()) {
+            const day = {};
+            for (const app of Object.keys(all[key])) {
+                const s = Math.round(all[key][app] * 10) / 10;
+                if (s > 0)
+                    day[app] = s;
+            }
+            out[key] = day;
         }
-        out[key] = day;
-    }
-    return JSON.stringify({ version: 1, days: out }, null, 1) + "\n";
+        return out;
+    };
+    const data = { version: 1, days: rounded(days) };
+    if (projects && Object.keys(projects).length > 0)
+        data.projects = rounded(projects);
+    return JSON.stringify(data, null, 1) + "\n";
 }
 
 // One day's apps, most used first: [{ appId, seconds }]. `extra` (an app

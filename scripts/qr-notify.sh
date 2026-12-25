@@ -22,7 +22,7 @@ if [ "$MINE_SHOT_DRYRUN" = 1 ]; then
     open() { echo "qr-notify (dry run): xdg-open $1"; }
     copy() { echo "qr-notify (dry run): wl-copy $*"; }
 else
-    notify() { notify-send "$@"; }
+    notify() { notify-send -h boolean:x-mine-own:true "$@"; }
     open() { setsid -f xdg-open "$1" >/dev/null 2>&1; }
     copy() { wl-copy "$@"; }
 fi

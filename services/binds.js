@@ -2,11 +2,22 @@
 
 // mango's key binds, turned into the cheat sheet's groups and rows.
 // parse(text) takes mango's config with every `source=` file already put in
-// its place (CheatSheetState reads them); a line "\u0001file <path>" marks
-// where each file starts.
+// its place (services/Shortcuts.qml reads them, scripts/mango-binds.sh); a
+// line "\u0001file <path>" marks where each file starts, and
+// "\u0001file <path>\t<n>" where it goes on after the source= on its line n.
 //
 //   groups: [{ title, rows: [{ combos: [{ chips: [{ text, icon }], note }],
-//                              desc, search }] }]
+//                              desc, search,
+//                              id: "<file>:<line>" of its first bind,
+//                              keys: "Super+Enter / Super+T",
+//                              where: [{ file, line }] (one per bind),
+//                              conflicts: [{ keys, desc, file, line, before }] }] }]
+//
+// Conflicts are mango's (src/config/conflict_check.c): the same modifiers
+// and key (or button, scroll, swipe, switch) bound twice in the same keymode
+// (or "common"), unless both are bindc. mango then uses the first one.
+// parse(text, { switches: true }) also has the switchbind lines (the lid,
+// folding into a tablet); the cheat sheet leaves them out.
 //
 // Groups come from the "# === Apps ===" / "# ---- Keys ----" headers. A
 // row's words are the comment right above its bind when that comment is
@@ -161,7 +172,9 @@ const MINE = {
     "timers": "Timer, stopwatch and alarms",
     "screentime": "Screen time",
     "screentime break": "Take a break now",
-    "aiusage": "Claude and Codex usage"
+    "aiusage": "Claude and Codex usage",
+    "osk fold": "On-screen keyboard: show it",
+    "osk unfold": "On-screen keyboard: hide it"
 };
 
 const APPS = {
@@ -217,25 +230,54 @@ function fromComment(lines) {
 }
 
 // ---- Reading ------------------------------------------------------------------------------
+// Every line of the expanded config as { file, line, text }, numbered as in
+// its own file (the markers say where each file starts and goes on).
+function lines(text) {
+    const out = [];
+    let file = "";
+    let n = 0;
+    for (const raw of String(text ?? "").split("\n")) {
+        if (raw.charCodeAt(0) === 1) {
+            if (raw.startsWith("\u0001file ")) {
+                const tab = raw.indexOf("\t");
+                file = tab < 0 ? raw.slice(6) : raw.slice(6, tab);
+                n = tab < 0 ? 0 : Number(raw.slice(tab + 1));
+                out.push({ file: file, line: 0, text: raw, marker: true });
+            }
+            continue;
+        }
+        n++;
+        out.push({ file: file, line: n, text: raw, marker: false });
+    }
+    return out;
+}
+
+// The last name in a path: "/home/user/.config/mango/binds.conf" -> "binds.conf".
+function fileName(path) {
+    return String(path ?? "").split("/").pop();
+}
+
 function groupTitle(t) {
     return t.replace(/\s*\([^)]*\)/g, "").replace(/\s+\d+\s*-\s*\d+$/, "").trim();
 }
 
-function parse(text) {
-    const lines = String(text ?? "").split("\n");
+function parse(text, opts) {
+    const switches = opts?.switches === true;
     const binds = [];
     let file = "";
     let group = "Other";
+    let keymode = "default";
     let comment = [];       // comment lines right above
     let run = null;         // { lines, count }: the binds right under one comment
 
-    for (const raw of lines) {
-        if (raw.charCodeAt(0) === 1) {          // a file starts (or goes on after a source=)
-            file = raw.slice(6);
+    for (const l of lines(text)) {
+        if (l.marker) {                         // a file starts (or goes on after a source=)
+            file = l.file;
             comment = [];
             run = null;
             continue;
         }
+        const raw = l.text;
         const line = raw.trim();
         const header = line.match(/^#\s*(?:={3,}|-{3,})\s*(.+?)\s*(?:={3,}|-{3,})?\s*$/);
         if (header && /[A-Za-z]/.test(header[1])) {
@@ -254,7 +296,11 @@ function parse(text) {
             comment.push(line.replace(/^#+\s?/, ""));
             continue;
         }
-        const m = line.match(/^(bind[a-z]*|mousebind|gesturebind|axisbind)\s*=\s*(.*)$/);
+        const mode = line.match(/^keymode\s*=\s*(.*)$/);
+        if (mode)
+            keymode = mode[1].trim() || "default";
+        const m = line.match(switches ? /^(bind[a-z]*|mousebind|gesturebind|axisbind|switchbind)\s*=\s*(.*)$/
+                                      : /^(bind[a-z]*|mousebind|gesturebind|axisbind)\s*=\s*(.*)$/);
         if (!m) {
             comment = [];
             run = null;
@@ -266,7 +312,7 @@ function parse(text) {
         }
         // An inline " #" ends the line for mango too.
         const parts = m[2].replace(/\s+#.*$/, "").split(",").map(s => s.trim());
-        const b = { kind: m[1], group: group, run: run };
+        const b = { kind: m[1], group: group, run: run, file: file, line: l.line, keymode: keymode, order: binds.length };
         if (run)
             run.count++;
         if (m[1] === "gesturebind") {           // mods, direction, fingers, func, args
@@ -276,15 +322,26 @@ function parse(text) {
             ]);
             b.func = parts[3] ?? "";
             b.args = parts.slice(4);
+            b.same = "g|" + modsKey(parts[0]) + "|" + parts[2] + "|" + String(parts[1]).toLowerCase();
         } else if (m[1] === "mousebind") {      // mods, button, func, args
             const button = { btn_left: "Left", btn_right: "Right", btn_middle: "Middle" }[parts[1]] ?? parts[1];
             b.func = parts[2] ?? "";
             b.args = parts.slice(3);
             b.chips = modChips(parts[0]).concat([{ text: button + (b.func === "moveresize" ? " drag" : " click"), icon: "mouse" }]);
+            b.same = "m|" + modsKey(parts[0]) + "|" + String(parts[1]).toLowerCase();
         } else if (m[1] === "axisbind") {       // mods, direction, func, args
             b.chips = modChips(parts[0]).concat([{ text: "Scroll " + (ARROWS[parts[1].toLowerCase()] ?? parts[1]), icon: "mouse" }]);
             b.func = parts[2] ?? "";
             b.args = parts.slice(3);
+            b.same = "a|" + modsKey(parts[0]) + "|" + String(parts[1]).toLowerCase();
+        } else if (m[1] === "switchbind") {     // state (tablet_on/off, lid_on/off), func, args
+            const fold = String(parts[0]).toLowerCase();
+            const SWITCH = { tablet_on: "Fold back", tablet_off: "Unfold", lid_on: "Lid shut", lid_off: "Lid open",
+                             fold: "Fold back", unfold: "Unfold" };
+            b.chips = [{ text: SWITCH[fold] ?? fold, icon: "devices_fold" }];
+            b.func = parts[1] ?? "";
+            b.args = parts.slice(2);
+            b.same = "s|" + fold;
         } else {                                // bind, bindl, bindr…: mods, key, func, args
             const key = parts[1] ?? "";
             const mods = keyMods(parts[0], key);
@@ -302,6 +359,8 @@ function parse(text) {
             b.mods = parts[0];
             b.func = parts[2] ?? "";
             b.args = parts.slice(3);
+            b.same = "k|" + modsKey(parts[0]) + "|" + key.toLowerCase();
+            b.anyway = flags.includes("c");     // bindc: meant to share its keys
         }
         b.action = b.func + "," + b.args.join(",");
         // My shell's media keys and screenshots get their own groups.
@@ -312,7 +371,37 @@ function parse(text) {
             b.group = "Screenshots";
         binds.push(b);
     }
+    findConflicts(binds);
     return build(binds);
+}
+
+// "SUPER+SHIFT" and "shift+super" the same: the modifiers mango sees, sorted.
+function modsKey(mods) {
+    const names = String(mods ?? "").split("+").map(m => MODS[m.trim().toLowerCase()]).filter(m => m);
+    return MOD_ORDER.filter(m => names.includes(m)).join("+");
+}
+
+// Binds on the same keys, as mango's own check finds them: each gets
+// `clash`, the others ([bind]).
+function findConflicts(binds) {
+    const byKeys = {};
+    for (const b of binds) {
+        b.clash = [];
+        (byKeys[b.same] = byKeys[b.same] ?? []).push(b);
+    }
+    for (const same in byKeys) {
+        const list = byKeys[same];
+        for (let i = 0; i < list.length; i++) {
+            for (let j = i + 1; j < list.length; j++) {
+                const a = list[i], b = list[j];
+                const modes = a.keymode === b.keymode || a.keymode === "common" || b.keymode === "common";
+                if (modes && !(a.anyway && b.anyway)) {
+                    a.clash.push(b);
+                    b.clash.push(a);
+                }
+            }
+        }
+    }
 }
 
 // ---- Rows ------------------------------------------------------------------------------------
@@ -326,7 +415,7 @@ function build(binds) {
         }
         byGroup[b.group].push(b);
     }
-    return order.map(title => ({ title: title, rows: rowsOf(byGroup[title]) }));
+    return settle(order.map(title => ({ title: title, rows: rowsOf(byGroup[title]) })));
 }
 
 function rowsOf(binds) {
@@ -395,20 +484,62 @@ function rowsOf(binds) {
         if (desc === "")
             desc = plain;
         const keys = r.combos.map(c => c.chips.map(k => k.text).join(" ") + (c.note ? " " + c.note : "")).join(" ");
-        return { combos: combos, desc: desc, search: (desc + " " + keys).toLowerCase() };
+        const row = { combos: combos, desc: desc, search: (desc + " " + keys).toLowerCase(),
+                      id: b.file + ":" + b.line,
+                      keys: r.combos.map(c => c.chips.map(k => k.text).join("+") + (c.note ? " " + c.note : "")).join(" / "),
+                      where: r.binds.map(x => ({ file: x.file, line: x.line })),
+                      binds: r.binds, conflicts: [] };
+        for (const x of r.binds)
+            x.row = row;
+        return row;
     });
+}
+
+// Each row's conflicts, once every row has its words: [{ keys, desc, file, line }]
+// for the binds elsewhere on the same keys. (The binds themselves leave the rows.)
+function settle(groups) {
+    for (const g of groups) {
+        for (const r of g.rows) {
+            const seen = {};
+            for (const b of r.binds) {
+                for (const o of b.clash) {
+                    const at = o.file + ":" + o.line;
+                    if (seen[at] || o.row === r)
+                        continue;
+                    seen[at] = true;
+                    // before: that one comes first in mango's config, so it's the one mango uses.
+                    r.conflicts.push({ keys: b.chips.map(k => k.text).join("+"), desc: o.row?.desc ?? "",
+                                       file: o.file, line: o.line, before: o.order < b.order });
+                }
+            }
+        }
+    }
+    for (const g of groups)
+        for (const r of g.rows)
+            delete r.binds;
+    return groups;
+}
+
+// The words of a search: "Super  Q" -> ["super", "q"].
+function words(query) {
+    return String(query ?? "").toLowerCase().split(/\s+/).filter(w => w);
+}
+
+// Every word somewhere in the row's words or keys, or in its group's title.
+function rowMatches(row, title, list) {
+    const t = String(title ?? "").toLowerCase();
+    return list.every(w => row.search.includes(w) || t.includes(w));
 }
 
 // Groups with only the rows matching `query` (every word somewhere in the
 // row's words or keys, or in the group's title).
 function filter(groups, query) {
-    const words = String(query ?? "").toLowerCase().split(/\s+/).filter(w => w);
-    if (words.length === 0)
+    const list = words(query);
+    if (list.length === 0)
         return groups;
     const out = [];
     for (const g of groups) {
-        const title = g.title.toLowerCase();
-        const rows = g.rows.filter(r => words.every(w => r.search.includes(w) || title.includes(w)));
+        const rows = g.rows.filter(r => rowMatches(r, g.title, list));
         if (rows.length > 0)
             out.push({ title: g.title, rows: rows });
     }

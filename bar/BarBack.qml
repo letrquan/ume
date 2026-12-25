@@ -32,7 +32,7 @@ Item {
         width: root.width - 2 * x
         height: Style.barBottom - y
         radius: root.floating ? Style.islandRadius + Style.barPad : 0
-        color: Style.alpha(Colors.surfaceContainer, Style.barOpacity)
+        color: Style.barColor
         // Against the screen's edge there is no rim to catch the light.
         liquid: root.floating && Style.glassStyle === "liquid"
         border.width: root.floating ? Style.islandBorderWidth : 0
@@ -45,7 +45,7 @@ Item {
             anchors.bottom: parent.bottom
             height: Style.islandBorderWidth
             visible: !root.floating
-            color: Style.glassStyle === "liquid" ? Style.glassBorder : Style.islandBorder
+            color: Style.paneBorder
         }
     }
 

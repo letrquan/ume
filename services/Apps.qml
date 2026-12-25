@@ -4,13 +4,17 @@ import Quickshell
 import Quickshell.Io
 import qs.common
 import "calc.js" as Calc
+import "match.js" as Match
 
 // What the launcher finds and runs: apps (ranked by how well the name
 // matches and how often you open them), settings (the launcher passes them
 // in from settings/SettingsSearch.qml: "dock" -> Settings › Dock › …), a
 // calculator (2+3*4), a web address to open (github.com) and a web-search
-// row. How often each app was opened is kept in
-// ~/.local/state/mine-shell/launcher.json.
+// row. Also open windows (services/OpenWindows.qml: "book" finds the window
+// titled book; Enter goes there) and the shell's own commands
+// (services/LauncherActions.qml: "night", "record", "lock"…), ranked by
+// the same scale as an app's name, an app winning a tie. How often each
+// app was opened is kept in ~/.local/state/mine-shell/launcher.json.
 // What you type first picks another mode (each can be turned off in
 // Style.qml / Settings):
 //   :fire        emoji (services/Emoji.qml), Enter copies it
@@ -19,9 +23,12 @@ import "calc.js" as Calc
 //   ?weather     the web (Style.webSearchUrl)
 //   tr hello     a translation (services/Translator.qml), Enter copies it;
 //                "tr ja: hello" picks the language
+//   ;review      your snippets (services/Snippets.qml), Enter pastes one
+//                into the window you were in, Ctrl+Enter opens it to edit
 //
 // Result: { kind: "app" | "setting" | "calc" | "web" | "url" | "emoji" | "file"
-//                 | "translate" | "hint", title, subtitle, icon, entry, value }
+//                 | "translate" | "snippet" | "window" | "action" | "hint", title, subtitle,
+//           icon, entry, value }
 Singleton {
     id: root
 
@@ -47,6 +54,8 @@ Singleton {
             return "web";
         if (Style.launcherTranslate && /^tr\s/i.test(q))
             return "translate";
+        if (Style.launcherSnippets && q.startsWith(";"))
+            return "snippets";
         return "apps";
     }
 
@@ -56,6 +65,7 @@ Singleton {
         switch (modeOf(query)) {
         case "emoji":
         case "web":
+        case "snippets":
             return q.slice(1).trim();
         case "files":
             return q.replace(/^[~\/]+/, "").trim();
@@ -73,11 +83,17 @@ Singleton {
         if (mode === "emoji")
             Emoji.load();
         FileSearch.search(mode === "files" ? termOf(query) : "");
+        LauncherActions.prepare(mode === "apps" ? query.trim().toLowerCase() : "");
         if (mode === "translate")
             translateLater(termOf(query));
         else
             stopTranslating();
+        // The snippets folder is read again each time ";" starts.
+        if (mode === "snippets" && !snippetsShown)
+            Snippets.refresh();
+        snippetsShown = mode === "snippets";
     }
+    property bool snippetsShown: false
 
     // "Google" for https://www.google.com/search?q=%s
     readonly property string engine: {
@@ -123,7 +139,10 @@ Singleton {
     }
 
     // `settings` (optional): text -> the Settings rows it finds, best first.
-    function results(query, settings) {
+    // `grouped`: each kind together (the calm look's headings, groupedOf()),
+    // the groups in the order of their best row, so the first row stays
+    // the same.
+    function results(query, settings, grouped) {
         countsVersion;
         switch (modeOf(query)) {
         case "emoji":
@@ -134,6 +153,8 @@ Singleton {
             return webResults(termOf(query));
         case "translate":
             return translateResults(termOf(query));
+        case "snippets":
+            return Snippets.results(termOf(query), hint);
         }
         const q = query.trim().toLowerCase();
         const out = [];
@@ -165,13 +186,26 @@ Singleton {
             for (let i = 0; i < found.length; i++)
                 scored.push({ s: -i, r: found[i] });
         }
+        // Open windows and the shell's actions go with the apps found by
+        // their name, by the same scale (an app wins a tie).
+        if (Style.launcherWindows)
+            OpenWindows.search(q).forEach((x, i) => scored.push({ s: x.s, named: x.s >= 65, o: x.r, i: i }));
+        if (Style.launcherActions)
+            LauncherActions.search(q).forEach((x, i) => scored.push({ s: x.s, named: x.s >= 65, o: x.r, i: 100 + i }));
         // Apps whose name has what you typed come first (by how well it
         // matches, not counting how often you open them), then settings in
         // their own order, then apps found by their description or loosely.
         const group = x => x.r ? 1 : x.named ? 0 : 2;
-        scored.sort((x, y) => group(x) - group(y) || y.s - x.s || (x.a?.name ?? "").localeCompare(y.a?.name ?? ""));
-        for (const x of scored.slice(0, 40))
-            out.push(x.a ? appResult(x.a) : x.r);
+        scored.sort((x, y) => group(x) - group(y) || y.s - x.s || (x.o ? 1 : 0) - (y.o ? 1 : 0)
+                              || (x.a?.name ?? "").localeCompare(y.a?.name ?? "") || (x.i ?? 0) - (y.i ?? 0));
+        for (const x of scored.slice(0, 40)) {
+            const r = x.a ? appResult(x.a) : x.r ?? x.o;
+            // Found by its description or loosely: "More apps", under the
+            // settings, as in the list without headings.
+            if (grouped && x.a && !x.named)
+                r.loose = true;
+            out.push(r);
+        }
 
         if (Style.launcherWeb) {
             const url = urlOf(query);
@@ -179,7 +213,37 @@ Singleton {
                 out.push(urlResult(url));
             out.push(webResult(query.trim()));
         }
-        return out;
+        return grouped ? groupedOf(out) : out;
+    }
+
+    // ---- Headings (the calm look) ---------------------------------------------------
+    // What a result's group is called (groupedOf() writes it on the row);
+    // "" for none (hint rows).
+    function headingOf(r) {
+        return r?.heading ?? ({ app: "Apps", window: "Windows", action: "Actions", setting: "Settings", calc: "Calculator",
+                                url: "Web", web: "Web", file: "Files", translate: "Translate", emoji: "Emoji", snippet: "Snippets" })[r?.kind] ?? "";
+    }
+    // Each group together, in the order of its first row: the apps named
+    // like what you typed, windows and actions by how well they match, then
+    // the settings, the apps found loosely, the web. Under "Settings" a
+    // row's own "Settings ›" goes (the heading says it).
+    function groupedOf(list) {
+        const order = [], by = {};
+        for (const r of list) {
+            const g = r.kind === "app" && r.loose ? "More apps" : headingOf(r);
+            if (!by[g]) {
+                by[g] = [];
+                order.push(g);
+            }
+            by[g].push(r);
+        }
+        if (order.length < 2)
+            return list;
+        const name = g => g === "More apps" && !by["Apps"] ? "Apps" : g;
+        return [].concat(...order.map(g => by[g].map(r => Object.assign({}, r, {
+            heading: name(g),
+            subtitle: g === "Settings" ? (r.subtitle ?? "").replace(/^Settings(\s*›\s*)?/, "") : r.subtitle
+        }))));
     }
 
     function emojiResults(term) {
@@ -359,18 +423,11 @@ Singleton {
     // How well the app fits what's typed: 120 its whole name, 100 its
     // start, 85 a word's start, 65 inside the name; 50 / 35 its description,
     // keywords, id or program; 16-25 its letters in order; 0 not at all.
+    // The name's part is services/match.js, which `mine pick` uses too.
     function matchOf(a, q) {
         const name = a.name.toLowerCase();
-        let s = 0;
-        if (name === q)
-            s = 120;
-        else if (name.startsWith(q))
-            s = 100;
-        else if (name.split(/[\s\-_.]+/).some(w => w.startsWith(q)))
-            s = 85;
-        else if (name.includes(q))
-            s = 65;
-        else {
+        let s = Match.nameScore(name, q);
+        if (s === 0) {
             const exec = (a.command?.[0] ?? "").split("/").pop();
             const other = [a.genericName, a.comment, (a.keywords ?? []).join(" "), a.id, exec].join(" ").toLowerCase();
             if (other.split(/[\s;,\-_.]+/).some(w => w.startsWith(q)))
@@ -395,17 +452,7 @@ Singleton {
 
     // Letters in order (f-x for firefox): 1-10, tighter is better; 0 if not.
     function fuzzy(text, q) {
-        let at = 0, first = -1, last = -1;
-        for (const ch of q) {
-            at = text.indexOf(ch, at);
-            if (at < 0)
-                return 0;
-            if (first < 0)
-                first = at;
-            last = at;
-            at++;
-        }
-        return Math.max(1, 10 - (last - first + 1 - q.length));
+        return Match.fuzzy(text, q);
     }
 
     function iconFor(a) {
@@ -434,13 +481,17 @@ Singleton {
             Emoji.pick(r.value);
         else if (r.kind === "file")
             detached(["xdg-open", inFolder ? r.value.slice(0, r.value.lastIndexOf("/")) || "/" : r.value]);
+        else if (r.kind === "window")
+            OpenWindows.focus(r.value);
+        else if (r.kind === "action")
+            return LauncherActions.run(r.value);
+        else if (r.kind === "snippet")
+            return Snippets.run(r.value, inFolder, LauncherState.pasteInto);
         return true;
     }
 
     function launch(a) {
-        counts[a.id] = (counts[a.id] ?? 0) + 1;
-        countsVersion++;
-        saveTimer.restart();
+        countUse(a.id);
         if (a.runInTerminal)
             detached(["xdg-terminal-exec"].concat(a.command));
         else if (dryRun)
@@ -552,6 +603,13 @@ Singleton {
     }
 
     // ---- Saving how often apps are opened -------------------------------------
+    // (and snippets pasted: "snippet:<name>")
+    function countUse(key) {
+        counts[key] = (counts[key] ?? 0) + 1;
+        countsVersion++;
+        saveTimer.restart();
+    }
+
     Timer {
         id: saveTimer
         interval: 500

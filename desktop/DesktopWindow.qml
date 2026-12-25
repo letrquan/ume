@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.common
+import qs.services
 
 // The desktop of one screen: the clock and weather, and the widget cards
 // (Style.desktopWidgets: music, system, calendar). Above the wallpaper,
@@ -61,6 +62,9 @@ PanelWindow {
         item: cards.music
         Region {
             item: cards.notes
+        }
+        Region {
+            item: cards.machines
         }
     }
 
@@ -132,4 +136,7 @@ PanelWindow {
             y: boxY + content.m
         }
     }
+
+    // A press on the music or notes card closes an open tray or dock menu.
+    MenuCloser {}
 }

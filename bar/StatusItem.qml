@@ -63,6 +63,14 @@ Clickable {
         return win ? win.itemRect(root) : Qt.rect(0, 0, width, height);
     }
 
+    // Clicked under the notification center: it turns into the control
+    // center (IslandState.spotAt).
+    Component.onCompleted: IslandState.addSpot("status", root, () => {
+        const win = root.QsWindow.window;
+        return win ? { screen: win.screen?.name ?? "", rect: root.itemRect() } : null;
+    })
+    Component.onDestruction: IslandState.dropSpot(root)
+
     onClicked: mouse => {
         if (mouse.button === Qt.RightButton)
             ControlState.toggle("audio", Monitors.screenOf(root));
@@ -105,12 +113,82 @@ Clickable {
         fill: root.muted ? 0 : 1
         opacity: root.muted ? 0.6 : 1
     }
+    // The dots look has room for the numbers: the volume, and the battery as
+    // seven dots in a battery's outline and its percent (red when low, a bolt
+    // while it charges). The outline and the % tell it from the volume's bare
+    // number right beside it.
+    Loader {
+        anchors.verticalCenter: parent.verticalCenter
+        active: Style.dots && root.sink !== null
+        visible: active
+        sourceComponent: StyledText {
+            leftPadding: -4
+            text: root.muted ? "Off" : Math.round(root.volume * 100)
+            color: root.muted ? Colors.textOnSurfaceVariant : Colors.textOnSurface
+        }
+    }
+    Loader {
+        anchors.verticalCenter: parent.verticalCenter
+        active: Style.dots && root.hasBattery
+        visible: active
+        sourceComponent: Row {
+            leftPadding: 3
+            spacing: 6
+
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.charging
+                name: "bolt"
+                size: 15
+            }
+            Item {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 59
+                height: 14
+
+                Rectangle {
+                    id: dotShell
+                    width: 56
+                    height: parent.height
+                    radius: 4
+                    color: "transparent"
+                    border.width: 1.4
+                    border.color: root.low ? Colors.error : Style.alpha(Colors.textOnSurface, 0.7)
+
+                    DotRow {
+                        anchors.centerIn: parent
+                        width: 48
+                        height: 8
+                        spacing: 7
+                        dot: 2.2
+                        dotOff: 2.2
+                        value: root.fraction
+                        on: root.low ? Colors.error : Colors.textOnSurface
+                    }
+                }
+                // The nub.
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: dotShell.width + 0.8
+                    width: 2
+                    height: 5
+                    radius: 1
+                    color: dotShell.border.color
+                }
+            }
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.percent + "%"
+                color: root.low ? Colors.error : Colors.textOnSurface
+            }
+        }
+    }
 
     // The battery: a little drawn one, filled as far as it's charged (red
     // when low); the number and a bolt only while low or charging.
     Row {
         anchors.verticalCenter: parent.verticalCenter
-        visible: root.hasBattery
+        visible: root.hasBattery && !Style.dots
         spacing: 4
 
         Reveal {

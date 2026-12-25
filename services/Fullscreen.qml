@@ -5,20 +5,39 @@ import Quickshell.Io
 import qs.common
 
 // Whether the focused window is fullscreen (a game, a film), for
-// Style.dndFullscreen: new notifications then go quietly to the list.
-// `mmsg watch focusing-client` prints the focused window as one JSON line
-// right away and again after every change (also title changes, so a line
-// is cheap: one small object). It only runs while the knob is on.
+// Style.dndFullscreen (notifications go quietly to the list) and for pausing
+// desktop widgets while fullscreen (dots/CardsWindow.qml).
 //
-// MINE_FULLSCREEN_CMD (tests): a shell command printing such lines instead.
+// When MangoClients is already watching `mmsg watch all-clients` (the usual
+// case), we read MangoClients.focusedClient directly instead of spawning a
+// second `mmsg watch focusing-client` process. Only falls back to its own
+// watcher if MangoClients is inactive or MINE_FULLSCREEN_CMD is set (tests).
 Singleton {
     id: root
 
-    readonly property bool watching: Style.dndFullscreen
+    readonly property bool watching: Style.dndFullscreen || Style.dots
+    readonly property string fakeCommand: Quickshell.env("MINE_FULLSCREEN_CMD") ?? ""
+    readonly property bool useMangoClients: fakeCommand === "" && MangoClients.active
+    readonly property bool needOwnWatcher: watching && !useMangoClients
+
     property bool active: false
     property string appId: ""           // the fullscreen window's app
+    property string monitor: ""         // and its monitor (the bar there is covered)
 
-    readonly property string fakeCommand: Quickshell.env("MINE_FULLSCREEN_CMD") ?? ""
+    function apply(full, app, mon) {
+        if (full !== active)
+            console.log("fullscreen:", full ? (app || "a window") + " is fullscreen, notifications go quietly to the list" : "back to normal");
+        active = full;
+        appId = full ? (app ?? "") : "";
+        monitor = full ? (mon ?? "") : "";
+    }
+
+    function syncFromClients() {
+        if (!watching || !useMangoClients)
+            return;
+        const c = MangoClients.focusedClient;
+        apply(c !== null && c.fullscreen === true, c?.appId ?? "", c?.monitor ?? "");
+    }
 
     function read(line) {
         let c;
@@ -29,10 +48,15 @@ Singleton {
         }
         // No window focused: {"id": null, …} or an empty object.
         const full = c?.id !== null && c?.id !== undefined && c.is_fullscreen === true;
-        if (full !== active)
-            console.log("fullscreen:", full ? (c.appid || "a window") + " is fullscreen, notifications go quietly to the list" : "back to normal");
-        active = full;
-        appId = full ? (c.appid ?? "") : "";
+        apply(full, c?.appid ?? "", c?.monitor ?? "");
+    }
+
+    Connections {
+        target: MangoClients
+        enabled: root.watching && root.useMangoClients
+        function onFocusedClientChanged() {
+            root.syncFromClients();
+        }
     }
 
     Process {
@@ -45,23 +69,31 @@ Singleton {
 
         // mango restarted or mmsg died: try again in a moment.
         onExited: {
-            root.active = false;
-            if (root.watching && root.fakeCommand === "")
-                restart.start();
+            if (root.needOwnWatcher) {
+                root.apply(false, "", "");
+                if (root.fakeCommand === "")
+                    restart.start();
+            }
         }
     }
 
     Timer {
         id: restart
         interval: 2000
-        onTriggered: watcher.running = root.watching
+        onTriggered: watcher.running = root.needOwnWatcher
     }
 
-    // Not a binding on `running`: the restart above sets it by hand.
-    onWatchingChanged: {
-        watcher.running = watching;
-        if (!watching)
-            active = false;
+    function syncWatcher() {
+        restart.stop();
+        watcher.running = needOwnWatcher;
+        if (!watching) {
+            apply(false, "", "");
+        } else if (useMangoClients) {
+            syncFromClients();
+        }
     }
-    Component.onCompleted: watcher.running = watching
+
+    onNeedOwnWatcherChanged: syncWatcher()
+    onWatchingChanged: syncWatcher()
+    Component.onCompleted: syncWatcher()
 }

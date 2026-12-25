@@ -42,7 +42,8 @@ Item {
             blurMax: 32
         }
 
-        // 14:05, the colon in the accent color like the bar's clock.
+        // 14:05, the colon in the accent color like the bar's clock
+        // (Style.clockAccent).
         Row {
             x: (lines.width - width) * root.align
 
@@ -58,7 +59,7 @@ Item {
             }
             Text {
                 text: ":"
-                color: Colors.primary
+                color: Style.clockAccent ? Colors.primary : Colors.textOnSurface
                 font: hours.font
                 renderType: Text.NativeRendering
             }

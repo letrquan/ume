@@ -13,7 +13,7 @@ file="$1"
 quiet=""
 [ "$2" = quiet ] && quiet="boolean:x-mine-quiet:true"
 
-action=$(notify-send -a "Screenshot" -i camera-photo \
+action=$(notify-send -a "Screenshot" -i camera-photo -h boolean:x-mine-own:true \
     -h "string:image-path:$file" ${quiet:+-h "$quiet"} \
     -A default=Open -A edit=Edit -A delete=Delete \
     "Screenshot saved" "$(basename "$file") · copied to the clipboard")

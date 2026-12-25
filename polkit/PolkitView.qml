@@ -88,8 +88,8 @@ Item {
         Glass {
             anchors.fill: parent
             radius: Style.radiusDialog
-            color: Style.alpha(Colors.surfaceContainer, Style.polkitOpacity)
-            border.color: root.state_ === "failed" ? Style.alpha(Colors.error, 0.7) : Style.islandBorder
+            color: Style.pane(Style.polkitOpacity)
+            border.color: root.state_ === "failed" ? Style.alpha(Colors.error, 0.7) : Style.solid ? Style.paneBorder : Style.islandBorder
         }
 
         // Clicks on the card stay on the card.

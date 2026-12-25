@@ -11,8 +11,10 @@ import Quickshell
 //
 // A row is known by a ref: "<section id>/<knob name>", or for a row without
 // a knob "<section id>/<group title>/<key or label>". It stays the same when
-// rows are added around it. A row with `launcher: false` is found here, not
-// in the launcher (each startup app: the launcher has the app itself).
+// rows are added around it.
+// A row can say more: `words` (searched instead of its key: a shortcut's
+// keys), `search: false` (never found: the shortcuts' filter field),
+// `launcher: false` (found here, not in the launcher: every mango shortcut).
 //
 // Used by the Settings window's search field and by the launcher (typing
 // "dock" there shows Settings › Dock › … rows too).
@@ -49,6 +51,8 @@ Singleton {
             const groups = s.groups ?? [{ title: "", rows: s.rows ?? [] }];
             for (const g of groups) {
                 for (const r of g.rows ?? []) {
+                    if (r.search === false)
+                        continue;
                     const groupTitle = g.title ?? "";
                     out.push({
                         ref: refOf(s, g, r),
@@ -66,7 +70,7 @@ Singleton {
                             label: norm(r.label),
                             group: norm(groupTitle),
                             section: norm(s.title),
-                            key: norm(spaced(r.name ?? r.key ?? "")),
+                            key: norm(r.words ?? spaced(r.name ?? r.key ?? "")),
                             choices: norm((r.choices ?? []).map(c => c.label ?? "").concat([r.button ?? ""]).join(" ")),
                             desc: norm(r.desc)
                         }
@@ -199,10 +203,8 @@ Singleton {
                        value: { section: s.id, ref: "" }, score: 100 * sum / words.length + 30 });
         }
         for (const e of index) {
-            if (e.row.launcher === false)
-                continue;
             // "Wallpaper" in Wallpaper: the section's own result says it.
-            if (sectionsShown[e.section] === e.f.label)
+            if (sectionsShown[e.section] === e.f.label || e.row.launcher === false)
                 continue;
             const s = scoreOf(e, words, false);
             // A word only in the description (or inside a word) isn't enough

@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import Quickshell.Services.Mpris
 import qs.common
 import "screentime.js" as Count
+import "terminals.js" as Terminals
 
 // Screen time: how long each app had you, per day, for the "Screen time"
 // bar item and popup (bar/ScreenTimeItem.qml, control/ScreenTimePopup.qml),
@@ -29,14 +30,20 @@ import "screentime.js" as Count
 // also on shutdown, log out and lock (shell.qml). A crash loses at most
 // that last minute.
 //
+// A terminal's time also goes to the project you work in there
+// (Style.screenTimeProjects; see "A terminal's time by project" below).
+//
 // ~/.local/state/mine-shell/screentime.json: { version, days: { "YYYY-MM-DD":
-// { "<app id>": seconds } } }, local dates, the last Style.screenTimeDays
-// days. Saved through StateFile (a planted link there is never followed).
+// { "<app id>": seconds } }, projects: { "YYYY-MM-DD": { "<project>":
+// seconds } } }, local dates, the last Style.screenTimeDays days. Saved
+// through StateFile (a planted link there is never followed).
 //
 // MINE_SCREENTIME_STATE: another file; MINE_SCREENTIME_FLUSH: seconds
-// instead of the minute. MINE_SCREENTIME_FAKEFOCUS=1 (tests):
-// the focused app is `fakeApp` (and `fakeFullscreen`), not the compositor's;
-// idle comes only from noteIdle().
+// instead of the minute; MINE_SCREENTIME_PROJECT_EVERY: seconds between a
+// terminal's project checks (30). MINE_SCREENTIME_FAKEFOCUS=1 (tests):
+// the focused app is `fakeApp` (and `fakeFullscreen`), not the compositor's,
+// its window `fakeWindow`, its process `fakePid` (0: mango's focused
+// window's, as for real); idle comes only from noteIdle().
 Singleton {
     id: root
 
@@ -152,6 +159,7 @@ Singleton {
             segApp = current;
             segStart = at;
             lastTick = at;
+            askProject();
         }
     }
 
@@ -159,14 +167,18 @@ Singleton {
         if (segApp === "")
             return;
         const end = at - lastTick > maxGap ? lastTick : at;
-        add(segApp, segStart, Math.max(segStart, end));
+        add(segApp, segStart, Math.max(segStart, end), segProject);
         segApp = "";
+        segProject = "";
     }
 
-    function add(app, from, to) {
+    // `project`: a terminal's project, its time goes there too.
+    function add(app, from, to, project) {
         if (!enabled || !(to > from))
             return;
         Count.credit(days, app, from, to);
+        if (project && projectsOn)
+            Count.credit(projects, project, from, to);
         dirty = true;
         today = Count.dayKey(to);
         revision++;
@@ -188,14 +200,17 @@ Singleton {
         if (segApp !== "") {
             if (now - lastTick > maxGap || now < lastTick) {
                 // Slept (or the clock went back): up to the last tick only,
-                // and a new stretch from now.
-                const app = segApp;
+                // and a new stretch from now (its project asked again).
+                const app = segApp, project = segProject;
                 console.log("screen time: a gap of", Math.round((now - lastTick) / 1000), "s, not counted");
                 closeAt(lastTick);
                 segApp = app;
+                segProject = project;
                 segStart = now;
+                lastTick = now;
+                askProject();
             } else {
-                add(segApp, segStart, now);
+                add(segApp, segStart, now, segProject);
                 segStart = now;
             }
             lastTick = now;
@@ -227,6 +242,136 @@ Singleton {
         }
     }
 
+    // ---- A terminal's time by project ----------------------------------------------------
+    // While a terminal counts (services/terminals.js), its time also goes to
+    // the project its focused window is in, in `projects` (kept apart from
+    // `days`, so the totals, the apps and the break reminders stay as they
+    // are). scripts/term-project.sh tells from the terminal's process: the
+    // folder of what runs in its shell, named by its git repository ("~":
+    // your home); only that name is kept, never the path. mango's focused
+    // window (mmsg get all-clients) gives the process. Asked when a stretch
+    // starts or another window of the same app gets the focus, then every
+    // projectEvery while it counts (a cd sends no event). An answer that
+    // comes back after the focus moved on is dropped. Nothing is asked
+    // while no terminal counts.
+    readonly property bool projectsOn: enabled && Style.screenTimeProjects
+    readonly property int projectEvery: (Number(Quickshell.env("MINE_SCREENTIME_PROJECT_EVERY")) || 30) * 1000
+    // { "YYYY-MM-DD": { "<project>": seconds } }, changed in place (with `revision`).
+    property var projects: ({})
+    // The counting stretch's project ("": not known, nothing goes there).
+    property string segProject: ""
+    property int fakePid: 0
+    property int fakeWindow: 0
+    readonly property bool terminalCounts: projectsOn && segApp !== "" && Terminals.has(segApp)
+
+    // The window that has you: another one of the same app (a second foot)
+    // ends the project's part at that moment.
+    readonly property var focusWindow: fakeFocus ? fakeWindow : toplevel
+    onFocusWindowChanged: {
+        if (!terminalCounts || current !== segApp)
+            return;
+        splitAt(Date.now());
+        segProject = "";
+        askProject();
+    }
+
+    // The stretch's time up to `at` into the app (and its project); the
+    // stretch goes on from there.
+    function splitAt(at) {
+        const end = Math.max(segStart, Math.min(Date.now(), at - lastTick > maxGap ? lastTick : at));
+        add(segApp, segStart, end, segProject);
+        segStart = end;
+    }
+
+    function setProject(name, at) {
+        if (name === segProject)
+            return;
+        // Known: up to when it was asked it was the old one. Not known
+        // yet: the stretch so far was this one (asked as it began).
+        if (segProject !== "")
+            splitAt(at);
+        segProject = name;
+        revision++;
+    }
+
+    property real askedAt: 0
+    property var askedWindow: null
+    property string askedApp: ""
+    property bool askAgain: false
+    property int asks: 0
+    function askProject() {
+        if (!terminalCounts)
+            return;
+        if (focusAsk.running || projectAsk.running) {
+            askAgain = true;
+            return;
+        }
+        asks++;
+        askedAt = Date.now();
+        askedWindow = focusWindow;
+        askedApp = segApp;
+        if (fakeFocus && fakePid > 0) {
+            runProject(fakePid);
+        } else if (MangoClients.active && MangoClients.listed && MangoClients.focusedClient
+                   && MangoClients.focusedClient.appId === askedApp && MangoClients.focusedClient.pid > 0) {
+            runProject(MangoClients.focusedClient.pid);
+        } else {
+            focusAsk.running = true;
+        }
+    }
+    function askDone() {
+        if (askAgain) {
+            askAgain = false;
+            askProject();
+        }
+    }
+    function stillAsked() {
+        return askedWindow === focusWindow && askedApp === segApp && current === segApp && terminalCounts;
+    }
+
+    Process {
+        id: focusAsk
+        command: ["mmsg", "get", "all-clients"]
+        stdout: StdioCollector {
+            onStreamFinished: root.focusRead(text)
+        }
+    }
+    function focusRead(text) {
+        let c = null;
+        try {
+            c = (JSON.parse(text).clients ?? []).find(x => x.is_focused) ?? null;
+        } catch (e) {
+            c = null;
+        }
+        const pid = Number(c?.pid);
+        if (c && c.appid === askedApp && Number.isInteger(pid) && pid > 0 && stillAsked())
+            runProject(pid);
+        else
+            askDone();
+    }
+    function runProject(pid) {
+        projectAsk.command = ["sh", Quickshell.shellDir + "/scripts/term-project.sh", String(pid)];
+        projectAsk.running = true;
+    }
+    Process {
+        id: projectAsk
+        stdout: StdioCollector {
+            onStreamFinished: root.projectRead(text)
+        }
+    }
+    function projectRead(text) {
+        const name = text.trim();
+        if (stillAsked())
+            setProject(Count.validApp(name) && name.length <= 100 ? name : "", askedAt);
+        askDone();
+    }
+    Timer {
+        running: root.terminalCounts
+        interval: root.projectEvery
+        repeat: true
+        onTriggered: root.askProject()
+    }
+
     // ---- The days ------------------------------------------------------------------------------
     property var days: ({})
     // Goes up whenever `days` changes (it's changed in place).
@@ -240,9 +385,9 @@ Singleton {
         if (!dirty || !loadedOnce)
             return;
         dirty = false;
-        if (Count.trim(days, keepDays, Date.now()) > 0)
+        if (Count.trim(days, keepDays, Date.now()) + Count.trim(projects, keepDays, Date.now()) > 0)
             revision++;
-        file.save(Count.serialize(days));
+        file.save(Count.serialize(days, projects));
     }
     Timer {
         id: saveSoon
@@ -259,6 +404,7 @@ Singleton {
                 console.warn("screen time:", root.statePath, "isn't JSON; starting over (the next save replaces it)");
             // What was counted before the file came in goes on top.
             root.days = Count.merge(saved ?? {}, root.days);
+            root.projects = Count.merge((text === "" ? {} : Count.parse(text, "projects")) ?? {}, root.projects);
             root.finishLoad();
         }
         onRefused: why => {
@@ -274,6 +420,7 @@ Singleton {
     function finishLoad() {
         loadedOnce = true;
         Count.trim(days, keepDays, Date.now());
+        Count.trim(projects, keepDays, Date.now());
         revision++;
         save();
     }
@@ -298,6 +445,16 @@ Singleton {
     }
     function totalOn(key, now) {
         return Count.total(appsOn(key, now));
+    }
+    // One day's projects in the terminal, most used first: [{ name, seconds }].
+    function projectsOnDay(key, now) {
+        const r = revision;
+        const live = key === Count.dayKey(now) && segApp !== "" && segProject !== "" && Count.dayKey(segStart) === key;
+        return Count.appsOf(projects[key], live ? segProject : "", live ? liveSeconds(now) : 0)
+                    .map(a => ({ name: a.appId, seconds: a.seconds }));
+    }
+    function projectName(name) {
+        return name === "~" ? "Home folder" : name;
     }
     // The last seven days, oldest first: [{ key, label, seconds }].
     function week(now) {
@@ -331,11 +488,13 @@ Singleton {
         return JSON.stringify({
             enabled: enabled,
             counting: current,
+            project: segProject,
             idle: idle,
             locked: locked,
             asleep: asleep,
             screenOff: screenOff,
-            today: { seconds: Math.round(Count.total(today)), apps: today.map(a => ({ app: a.appId, seconds: Math.round(a.seconds) })) },
+            today: { seconds: Math.round(Count.total(today)), apps: today.map(a => ({ app: a.appId, seconds: Math.round(a.seconds) })),
+                     projects: projectsOnDay(Count.dayKey(now), now).map(p => ({ project: p.name, seconds: Math.round(p.seconds) })) },
             week: week(now).map(d => ({ day: d.key, seconds: Math.round(d.seconds) }))
         });
     }

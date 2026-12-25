@@ -6,6 +6,7 @@ import qs.common
 // bottom = left to right on the bar, each with ↑ ↓ (order), ← → (to the
 // island next to it) and ✕ (off the bar). Without a key: what isn't on the
 // bar, each with Left / Middle / Right to put it there.
+// Style.panelCalm: grey chips; each item's symbol in the text color.
 Column {
     id: root
 
@@ -45,13 +46,13 @@ Column {
         Rectangle {
             anchors.fill: parent
             radius: height / 2
-            color: Colors.secondaryContainer
+            color: Style.panelCalm ? Style.alpha(Colors.textOnSurface, Style.fill(chip.containsMouse, chip.pressed)) : Colors.secondaryContainer
 
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
                 color: Colors.textOnSurface
-                opacity: chip.pressed ? Style.pressTint : chip.containsMouse ? Style.hoverTint : 0
+                opacity: Style.panelCalm ? 0 : chip.pressed ? Style.pressTint : chip.containsMouse ? Style.hoverTint : 0
                 Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             }
         }
@@ -60,7 +61,7 @@ Column {
             anchors.centerIn: parent
             text: chip.text
             role: "label"
-            color: Colors.textOnSecondaryContainer
+            color: Style.panelCalm ? Colors.textOnSurface : Colors.textOnSecondaryContainer
         }
     }
 
@@ -99,7 +100,7 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 name: line.info.icon
                 size: 20
-                color: Colors.primary
+                color: Style.panelCalm ? Colors.textOnSurfaceVariant : Colors.primary
             }
 
             Column {

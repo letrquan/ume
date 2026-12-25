@@ -34,6 +34,10 @@ Item {
     readonly property bool covering: morph.covering
     // Fully back in the island: the window can go.
     readonly property bool settled: morph.settled
+    // Closed while still growing: the window keeps the keyboard until it
+    // turns; opened again while shrinking: takes it once it turns (MorphCard).
+    readonly property bool keepKeys: morph.keepKeys
+    readonly property bool deferKeys: morph.deferKeys
     readonly property alias cardItem: morph.card
 
     signal closeRequested()
@@ -60,9 +64,10 @@ Item {
                 root.readPalette();
         }
     }
-    readonly property color accentWanted: palette?.primary ?? Colors.primary
-    readonly property color onAccentWanted: palette?.textOnPrimary ?? Colors.textOnPrimary
-    readonly property color tintWanted: palette?.primaryContainer ?? Colors.primaryContainer
+    // (The dots look has no color but the red of what's playing.)
+    readonly property color accentWanted: Style.dots ? Colors.textOnSurface : palette?.primary ?? Colors.primary
+    readonly property color onAccentWanted: Style.dots ? Colors.surface : palette?.textOnPrimary ?? Colors.textOnPrimary
+    readonly property color tintWanted: Style.dots ? Colors.surface : palette?.primaryContainer ?? Colors.primaryContainer
     // They glide to a new cover's colors. Started by hand: a Behavior on
     // these crashed Qt 6.12 while the card was being created (in
     // QQmlData::deferData, from the LazyLoader's incubator).
@@ -172,6 +177,8 @@ Item {
         tint: root.tint
         tintStrength: Style.nowPlayingTint
         open: root.open
+        // Style.motionFromSource: turns into the next panel opened over it, and back.
+        swaps: true
 
         // Clicks on the card stay on the card; scrolling changes the volume.
         MouseArea {
@@ -207,11 +214,19 @@ Item {
                     height: width
                     // Its corner follows the card's (it sits pad px inside).
                     radius: Style.inner(Style.nowPlayingRadius, root.pad)
-                    color: Style.alpha(Colors.textOnSurface, 0.08)
+                    color: Style.dots ? "transparent" : Style.alpha(Colors.textOnSurface, 0.08)
 
+                    Loader {
+                        anchors.fill: parent
+                        active: Style.dots
+                        sourceComponent: DotPicture {
+                            across: Math.round(width / 4)
+                            source: root.artUrl
+                        }
+                    }
                     Icon {
                         anchors.centerIn: parent
-                        visible: !cover.ready
+                        visible: !cover.ready && !Style.dots
                         name: "music_note"
                         size: parent.width * 0.4
                         color: Colors.textOnSurfaceVariant
@@ -220,7 +235,8 @@ Item {
                     CrossImage {
                         id: cover
                         anchors.fill: parent
-                        source: root.artUrl
+                        visible: !Style.dots
+                        source: Style.dots ? "" : root.artUrl
                         sourceSize: Qt.size(Style.nowPlayingArtSize * 2, Style.nowPlayingArtSize * 2)
                         radius: coverBack.radius
                         fade: Motion.normal
@@ -363,7 +379,7 @@ Item {
                         Rectangle {
                             anchors.fill: parent
                             radius: width / 2
-                            color: root.accent
+                            color: Style.dots && root.playing ? Style.dotRed : root.accent
                             scale: playButton.pressed ? Style.pressScale : playButton.containsMouse ? 1.05 : 1
                             Behavior on scale { NumberAnimation { duration: Motion.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.fastSpatial } }
 
@@ -371,7 +387,7 @@ Item {
                                 anchors.centerIn: parent
                                 name: root.playing ? "pause" : "play_arrow"
                                 size: 30
-                                color: root.onAccent
+                                color: Style.dots && root.playing ? "#ffffff" : root.onAccent
                             }
                         }
                     }
@@ -477,4 +493,17 @@ Item {
             }
         }
     }
+
+    // ---- Pulled down out of the middle island (bar/IslandGestures.qml) ----
+    // The card grows on from the stretched island instead of from the
+    // island's rest size (MorphCard's openFrom*; a MorphCard without them
+    // leaves this be).
+    readonly property bool pullHook: morph.openFromHeight !== undefined
+    QtObject {
+        Component.onCompleted: if (root.pullHook) IslandState.peekHook = true
+    }
+    Binding { target: morph; property: "openFromWidth"; when: root.pullHook; value: IslandState.peeking ? IslandState.peekWidth : -1 }
+    Binding { target: morph; property: "openFromHeight"; when: root.pullHook; value: IslandState.peeking ? IslandState.peekHeight : -1 }
+    Binding { target: morph; property: "openFromRadius"; when: root.pullHook; value: IslandState.peeking ? IslandState.peekRadius : -1 }
+    Binding { target: morph; property: "openVelocity"; when: root.pullHook; value: IslandState.peeking ? IslandState.peekVelocity : 0 }
 }

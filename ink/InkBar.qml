@@ -73,7 +73,7 @@ Item {
         width: row.implicitWidth + 16
         height: 52
         radius: height / 2
-        color: Style.alpha(Colors.surfaceContainer, Style.inkToolbarOpacity)
+        color: Style.pane(Style.inkToolbarOpacity)
         border.color: Style.islandBorder
         border.width: Style.islandBorderWidth
 
@@ -323,7 +323,7 @@ Item {
         width: tipRow.implicitWidth + 20
         height: 24
         radius: 12
-        color: Style.alpha(Colors.surfaceContainer, Style.inkToolbarOpacity)
+        color: Style.pane(Style.inkToolbarOpacity)
         opacity: root.tip !== "" ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Motion.fast } }

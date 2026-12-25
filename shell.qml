@@ -23,6 +23,7 @@ import qs.nowplaying
 import qs.switcher
 import qs.settings
 import qs.desktop
+import qs.dots
 import qs.cheatsheet
 import qs.sysmon
 import qs.overview
@@ -43,7 +44,7 @@ import qs.notes
 // and the color picker (Super+Shift+C), the media keys, locking before sleep,
 // dimming / screen off / lock when idle, the calendar with the weather
 // (click the clock), the Alt+Tab window switcher, the Settings window
-// (Super+, / ⚙) and the shortcut cheat sheet (Super+/).
+// (Super+, / ⚙), and the shortcut cheat sheet (Super+/).
 // Also the clock on the desktop, night light, reopening your apps at login,
 // and the lock screen (lock.qml, a second entry point started by
 // ~/.local/bin/qs-lock). Nothing of Noctalia's runs any more.
@@ -105,9 +106,17 @@ ShellRoot {
             required property ShellScreen modelData
 
             LazyLoader {
-                active: OsdState.mapped
+                active: OsdState.mapped && !(Style.dots && !OsdState.isState)
 
                 OsdWindow {
+                    modelData: screenScope.modelData
+                }
+            }
+            // The dots look: a level is a column of dots at the screen's edge.
+            LazyLoader {
+                active: OsdState.mapped && Style.dots && !OsdState.isState
+
+                LevelWindow {
                     modelData: screenScope.modelData
                 }
             }
@@ -343,13 +352,6 @@ ShellRoot {
             }
         }
     }
-    Connections {
-        target: BarPopupState
-        function onMappedChanged() {
-            if (!BarPopupState.mapped)
-                tidy.restart();
-        }
-    }
     // USB drives (services/Drives.qml): reading this starts watching for
     // them with the shell (the notification needs no bar item).
     readonly property bool drivesWatching: Drives.enabled
@@ -441,8 +443,9 @@ ShellRoot {
     readonly property bool anyPopup: LauncherState.mapped || ClipboardState.mapped
         || ControlState.mapped || CalendarState.mapped || NowPlayingState.mapped || SysmonState.mapped
         || VolumeState.mapped || UpdatesState.mapped || CheatSheetState.mapped || SessionState.mapped
-        || SwitcherState.mapped || Wallpaper.pickerMapped || Notifs.centerMapped
-        || SettingsState.open || OverviewState.mapped
+        || SwitcherState.mapped || Wallpaper.pickerMapped || Notifs.centerMapped || Notifs.popupsMapped
+        || SettingsState.open || OverviewState.mapped || BarPopupState.mapped
+        || Notes.mapped || ideas.opened || Ink.open || Screenshot.active || OskState.mapped || Activities.mapped
     // A popup opening before then cancels it: a collection in the middle of
     // its opening animation is a frame or two the animation doesn't get.
     onAnyPopupChanged: {
@@ -496,15 +499,48 @@ ShellRoot {
 
     // qs -c mine ipc call idle keepAwake   (toggles "Keep awake")
     IpcHandler {
+        id: idleIpc
         target: "idle"
 
         function keepAwake(): void {
             Idle.keepAwake = !Idle.keepAwake;
         }
+        // `mine screen off | on`: every screen off, the laptop running (any
+        // input brings them back), or back on without a touch.
+        function screenOff(): void {
+            Idle.screenOffNow();
+        }
+        function screenOn(): void {
+            Idle.screenOnNow();
+        }
         // scripts/lock-guard.sh and scripts/shell-keeper.sh: is the shell
         // there and answering?
         function ping(): string {
             return "pong";
+        }
+    }
+
+    // Keep running with the lid shut (services/Lid.qml; the control
+    // center's tile). Made at start, so a screen it left off comes back.
+    // qs -c mine ipc call lid on | off | toggle | status   (mine lid …)
+    readonly property bool lidReady: !Lid.dryRun
+    IpcHandler {
+        target: "lid"
+
+        function on(): void {
+            Lid.keepRunning = true;
+        }
+        function off(): void {
+            Lid.keepRunning = false;
+        }
+        function toggle(): void {
+            Lid.toggle();
+        }
+        function status(): string {
+            if (!Lid.keepRunning)
+                return "off: shutting the lid puts the laptop to sleep";
+            return "on: shutting the lid keeps it running (" + (Lid.holding ? "logind holds the lid" : "taking logind's hold")
+                + ", lid " + (Lid.shut ? "shut" : "open") + ")";
         }
     }
 
@@ -682,10 +718,16 @@ ShellRoot {
 
     // ---- Wallpaper (step 6) ----------------------------------------------------
     // The wallpaper on every screen, and the picker (only while open).
+    // (The dots look has a desktop of its own: dots/GroundWindow.qml.)
     Variants {
-        model: Quickshell.screens
+        model: Style.dots ? [] : Quickshell.screens
 
         WallpaperWindow {}
+    }
+    Variants {
+        model: Style.dots ? Quickshell.screens : []
+
+        GroundWindow {}
     }
 
     Variants {
@@ -720,7 +762,7 @@ ShellRoot {
             required property ShellScreen modelData
 
             LazyLoader {
-                active: Style.desktopClock || Style.desktopWidgets.length > 0
+                active: !Style.dots && (Style.desktopClock || Style.desktopWidgets.length > 0)
 
                 DesktopWindow {
                     modelData: desktopScope.modelData
@@ -745,6 +787,8 @@ ShellRoot {
     readonly property bool phoneInstalled: Phone.installed
     // Tailscale (services/Tailscale.qml): asked once at start, likewise.
     readonly property bool tailscaleInstalled: Tailscale.installed
+    // Your machines (services/Machines.qml): auto-alerts for offline, power loss, heat, disk.
+    readonly property bool machinesWatching: Machines.watching
     // Claude Code sessions done or waiting for you (services/Agents.qml).
     readonly property bool agentsWatching: Agents.watching
 
@@ -1437,6 +1481,77 @@ ShellRoot {
         }
     }
 
+    // Super+I opens a separate collection, away from the desktop notes card.
+    Ideas { id: ideas }
+    IpcHandler {
+        id: ideasIpc
+        target: "ideas"
+        function toggle(): void {
+            ideas.toggle();
+        }
+    }
+
+    // ---- Dropping files (services/FileDrop.qml) -------------------------------------
+    // Files dragged over the bar: the middle island grows a card with places
+    // to drop them (only while a drag is about). The shelf under the island,
+    // while it holds files (or fades out after the last). Files dropped on a
+    // dock icon are the dock's own (dock/DockItem.qml).
+    Variants {
+        model: Quickshell.screens
+
+        Scope {
+            id: dropScope
+            required property ShellScreen modelData
+
+            LazyLoader {
+                active: FileDrop.mapped && FileDrop.screenName === dropScope.modelData.name
+
+                DropWindow {
+                    modelData: dropScope.modelData
+                }
+            }
+
+            LazyLoader {
+                active: FileDrop.shelfMapped && FileDrop.shelfScreen === dropScope.modelData.name
+
+                ShelfWindow {
+                    modelData: dropScope.modelData
+                }
+            }
+        }
+    }
+
+    // Without a drag (tests, a look at the card); uris: file:// uris
+    // (%-escaped), separated by spaces or new lines.
+    // qs -c mine ipc call filedrop hold true|false | drop <phone|drive key|shelf> <uris>
+    //   | shelf <uris> | clear | openwith <app id> <uris> | status
+    IpcHandler {
+        target: "filedrop"
+
+        function hold(on: bool): string {
+            if (on && FileDrop.screenName === "")
+                FileDrop.screenName = Quickshell.screens[0]?.name ?? "";
+            FileDrop.held = on;
+            return FileDrop.status();
+        }
+        function drop(place: string, list: string): string {
+            return FileDrop.dropOnKey(place, list.split(/\s+/).filter(u => u !== "")) ? "ok" : "nothing done";
+        }
+        function shelf(list: string): string {
+            return FileDrop.addToShelf(list.split(/\s+/).filter(u => u !== "")) ? "ok" : "nothing added";
+        }
+        function clear(): void {
+            FileDrop.clearShelf();
+        }
+        function openwith(app: string, list: string): string {
+            const item = DockState.item(app) ?? { entry: DesktopEntries.byId(app) };
+            return DockState.openFiles(item, list.split(/\s+/).filter(u => u !== "")) ? "ok" : "can't open those";
+        }
+        function status(): string {
+            return FileDrop.status();
+        }
+    }
+
     // ---- Key binds' quick way in -------------------------------------------------
     // mango's key binds run ~/.local/bin/mine, which used to start a whole
     // `qs ipc` client for every key: ~80 ms before the shell even heard of
@@ -1450,35 +1565,34 @@ ShellRoot {
     readonly property string ipcSocket: Quickshell.env("MINE_IPC_SOCKET")
         || `${Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"}/qs-${Quickshell.shellDir.replace(/\/+$/, "").split("/").pop()}.sock`
 
-    // The handlers key binds use (ShellRoot's children can't be walked from JS).
+    // The handlers key binds and the keeper use (ShellRoot's children can't be walked from JS).
     readonly property list<IpcHandler> quickHandlers: [launcherIpc, controlIpc, sessionIpc, wallpaperIpc,
         clipboardIpc, overviewIpc, cheatsheetIpc, pickerIpc, switcherIpc, keysIpc, screenshotIpc, recordIpc, oskIpc,
-        inkIpc, notesIpc, timersIpc, screentimeIpc, aiusageIpc]
+        inkIpc, notesIpc, ideasIpc, timersIpc, screentimeIpc, aiusageIpc, idleIpc]
 
     // Only a function the handler itself declares, like `qs ipc` allows:
     // not one every object has (destroy, toString…) nor a change signal.
     readonly property var notCallable: ["destroy", "deleteLater", "toString", "valueOf", "constructor", "connect",
         "disconnect", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString"]
-    function quickCall(line: string): bool {
+    function quickCall(line: string): string {
         const [target, fn, ...rest] = line.trim().split(/\s+/);
         if (!target || !fn || !/^[a-z][A-Za-z0-9]*$/.test(fn) || /Changed$/.test(fn) || shell.notCallable.includes(fn))
-            return false;
+            return "no";
         for (const handler of shell.quickHandlers) {
             if (handler.target !== target || typeof handler[fn] !== "function")
                 continue;
             // A call that throws still counts as heard: mine must not run
             // it a second time through qs ipc.
             try {
-                if (rest.length > 0)
-                    handler[fn](rest.join(" "));
-                else
-                    handler[fn]();
+                const res = rest.length > 0 ? handler[fn](rest.join(" ")) : handler[fn]();
+                if (typeof res === "string" && res.length > 0 && res !== "no" && !res.includes("\n"))
+                    return res;
             } catch (e) {
                 console.warn("ipc:", line.trim(), "failed:", e);
             }
-            return true;
+            return "ok";
         }
-        return false;
+        return "no";
     }
 
     SocketServer {
@@ -1490,9 +1604,55 @@ ShellRoot {
 
             parser: SplitParser {
                 onRead: line => {
-                    caller.write(shell.quickCall(line) ? "ok\n" : "no\n");
+                    caller.write(shell.quickCall(line) + "\n");
                     caller.flush();
                     caller.connected = false;
+                }
+            }
+        }
+    }
+
+    // ---- `mine pick`: the launcher as a picker -------------------------------------
+    // scripts/mine-pick sends a script's lines here and waits on the same
+    // connection for the one you pick (services/LauncherPick.qml has the
+    // talk). A script that goes away hangs up, and its picker closes. Only
+    // the user can reach the socket ($XDG_RUNTIME_DIR), like the one above;
+    // the lines are only shown, never run. Style.launcherPick off: no socket.
+    SocketServer {
+        active: Style.launcherPick
+        path: LauncherPick.socketPath
+
+        handler: Socket {
+            id: pickCaller
+            property var request: LauncherPick.newRequest()
+
+            onConnectedChanged: if (!connected) {
+                LauncherPick.lost(pickCaller);
+                request = null;
+            }
+            parser: SplitParser {
+                onRead: line => LauncherPick.read(pickCaller, pickCaller.request, line)
+            }
+        }
+    }
+
+    // ---- Unlock morph (Style.unlockMorph, services/UnlockMorph.qml) -----------------------
+    // The lock's clock flies to the bar's when you unlock; here, while the
+    // bar and the dock come in after it, the clock and its island's stand-in
+    // on each screen (bar/UnlockArrival.qml), made only then.
+    readonly property bool unlockMorphWatching: UnlockMorph.enabled
+    Variants {
+        model: Quickshell.screens
+
+        Scope {
+            id: unlockScope
+            required property ShellScreen modelData
+
+            LazyLoader {
+                active: UnlockMorph.active
+
+                UnlockArrival {
+                    modelData: unlockScope.modelData
                 }
             }
         }

@@ -7,7 +7,8 @@ import qs.services
 // The control center window on one screen. It covers the whole screen
 // (see-through) so a click outside closes it, and takes the keyboard while
 // open (Esc: out of editing the tiles, back, then close; the Wi-Fi
-// password field). shell.qml creates it only while open (ControlState.mapped).
+// password field; with Style.ccKeyboard every key goes to the ring,
+// control/KeyNav.qml). shell.qml creates it only while open (ControlState.mapped).
 PanelWindow {
     id: root
 
@@ -18,7 +19,11 @@ PanelWindow {
     Settle { id: settle }
 
     Component.onCompleted: {
-        keys.forceActiveFocus();
+        // Style.ccKeyboard: to the control center's ring (control/KeyNav.qml).
+        if (Style.ccKeyboard)
+            view.takeKeys();
+        else
+            keys.forceActiveFocus();
     }
 
     screen: modelData
@@ -33,7 +38,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "mine-control-center"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: ControlState.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (ControlState.open && !view.deferKeys) || view.keepKeys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // While open the whole screen takes clicks (outside = close); while
     // shrinking back, clicks already go to your windows.
@@ -45,7 +50,19 @@ PanelWindow {
         id: catcher
         anchors.fill: parent
         acceptedButtons: Qt.AllButtons
-        onClicked: ControlState.close()
+        onClicked: mouse => {
+            // Style.motionFromSource: on the bar's bell, the control center
+            // turns into the notification center (MorphSwap).
+            if (Style.motionFromSource && mouse.button === Qt.LeftButton
+                    && IslandState.spotAt(root.modelData.name, mouse.x, mouse.y) === "notifications") {
+                MorphSwap.begin();
+                ControlState.close();
+                Notifs.setCenter(true);
+                MorphSwap.end();
+                return;
+            }
+            ControlState.close();
+        }
     }
 
     Item {
@@ -62,6 +79,7 @@ PanelWindow {
     }
 
     ControlView {
+        id: view
         anchors.fill: parent
         startWidth: IslandState.rightWidth
         open: root.ready && ControlState.open

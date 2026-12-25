@@ -22,10 +22,11 @@ Rectangle {
         activities: 55, sounds: 345, launcher: 265, panels: 180, keyboard: -1,
         wallpaper: 195, desktop: 240, screenshots: 285, recording: 12,
         power: 145, lock: -1, calendar: 30, about: -1, search: -1,
-        controlcenter: 160, startup: 130,
-        desk: 85
+        controlcenter: 160,
+        defaultapps: 320, startup: 130, input: 70,
+        desk: 85, news: 115
     })
-    property real hue: hues[section] ?? -1
+    property real hue: hues[section] ?? -1    // (the news place gives its desks theirs)
     readonly property var source: Tc.toOklch(Colors.primary.toString())
     readonly property color base: {
         const grey = hue < 0;

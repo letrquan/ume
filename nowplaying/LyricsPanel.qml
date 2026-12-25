@@ -21,7 +21,10 @@ Item {
 
     signal seekRequested(real seconds)
 
-    implicitHeight: Style.lyricsCardHeight
+    // Style.lyricsQuietEmpty: while looking, or with nothing to show, one
+    // quiet line (the card grows when lyrics come).
+    readonly property bool bare: Style.lyricsQuietEmpty && mode !== "synced" && mode !== "plain"
+    implicitHeight: bare ? 30 : Style.lyricsCardHeight
     visible: shown || opacity > 0.01
     opacity: shown ? 1 : 0
     Behavior on opacity {
@@ -173,9 +176,10 @@ Item {
 
     // ---- Nothing to sing along to ------------------------------------------------------------
     EmptyState {
+        id: empty
         anchors.centerIn: parent
         visible: opacity > 0.01
-        opacity: root.mode !== "synced" && root.mode !== "plain" ? 1 : 0
+        opacity: root.mode !== "synced" && root.mode !== "plain" && !root.bare ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Motion.contentIn; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.gentle } }
         active: root.active && root.shown
         shapeSize: Math.min(72, Math.max(40, root.height - 96))
@@ -192,6 +196,17 @@ Item {
             : root.mode === "browser" ? "Page titles from browsers it recognizes aren't sent"
             : root.mode === "notsong" ? "Too long for a song, or no title"
             : " "       // keeps the line, so nothing shifts when the answer comes
+    }
+
+    // The same, as one line.
+    StyledText {
+        anchors.centerIn: parent
+        width: Math.min(implicitWidth, parent.width)
+        visible: root.bare
+        text: empty.title + (empty.hint.trim() !== "" ? "  ·  " + empty.hint : "")
+        role: "caption"
+        color: Colors.textOnSurfaceVariant
+        elide: Text.ElideRight
     }
 
     // ---- Following the song ----------------------------------------------------------------

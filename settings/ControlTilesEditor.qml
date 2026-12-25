@@ -7,6 +7,7 @@ import qs.control
 // control center, top to bottom = left to right, row by row, each with ↑ ↓
 // (order) and ✕ (off). `shown` false: the ones not there, each with Add (at
 // the end). Same as Edit in the control center itself (drag, −, the tray).
+// Style.panelCalm: grey chips; each item's symbol in the text color.
 Column {
     id: root
 
@@ -44,13 +45,13 @@ Column {
         Rectangle {
             anchors.fill: parent
             radius: height / 2
-            color: Colors.secondaryContainer
+            color: Style.panelCalm ? Style.alpha(Colors.textOnSurface, Style.fill(chip.containsMouse, chip.pressed)) : Colors.secondaryContainer
 
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
                 color: Colors.textOnSurface
-                opacity: chip.pressed ? Style.pressTint : chip.containsMouse ? Style.hoverTint : 0
+                opacity: Style.panelCalm ? 0 : chip.pressed ? Style.pressTint : chip.containsMouse ? Style.hoverTint : 0
                 Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             }
         }
@@ -59,7 +60,7 @@ Column {
             anchors.centerIn: parent
             text: chip.text
             role: "label"
-            color: Colors.textOnSecondaryContainer
+            color: Style.panelCalm ? Colors.textOnSurface : Colors.textOnSecondaryContainer
         }
     }
 
@@ -98,7 +99,7 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 name: line.info?.icon ?? "help"
                 size: 20
-                color: Colors.primary
+                color: Style.panelCalm ? Colors.textOnSurfaceVariant : Colors.primary
             }
 
             Column {

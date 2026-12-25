@@ -29,7 +29,7 @@ Item {
         height: Style.oskHeight
         x: Math.round((root.width - width) / 2)
         radius: Style.oskKeyRadius + root.pad
-        color: Style.alpha(Colors.surfaceContainer, Style.oskOpacity)
+        color: Style.pane(Style.oskOpacity)
 
         transform: Translate {
             id: slide

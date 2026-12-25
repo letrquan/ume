@@ -23,8 +23,11 @@ Column {
     digitFont.features: ({ "tnum": 1 })
 
     spacing: -Math.round(size / 11)
+    // The time alone (the unlock morph flies a picture of it: UnlockFlight).
+    readonly property Item timeItem: timeRow
 
     Row {
+        id: timeRow
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: 2
 

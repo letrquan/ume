@@ -77,12 +77,13 @@ Singleton {
             get: () => Style.desktopWidgets.includes(id),
             flip: () => {
                 const list = Style.desktopWidgets;
-                Settings.set("desktopWidgets", list.includes(id) ? list.filter(n => n !== id) : list.concat([id]));
+                Settings.set(Style.dots ? "dotsWidgets" : "desktopWidgets", list.includes(id) ? list.filter(n => n !== id) : list.concat([id]));
             }
         };
     }
 
-    // Apps open last time (services/AppRestore.qml), on the Startup apps page.
+    // Apps open last time (services/AppRestore.qml): on the Startup apps
+    // page, or under Launcher & windows without it.
     function restoreRows() {
         return [
             { name: "restoreApps", kind: "bool", label: "Reopen your apps", desc: "The ones open when you logged out or shut down, each on its workspace" },
@@ -104,8 +105,15 @@ Singleton {
     readonly property var list: [
         {
             id: "appearance", title: "Appearance", icon: "palette",
-            blurb: "Glass, text and the screen's corners, everywhere in the shell.",
+            blurb: "The look, glass, text and the screen's corners, everywhere in the shell.",
             groups: [
+                { title: "Look", rows: [
+                    { name: "skin", kind: "choice", label: "Look", desc: "Dots: black and white, a dotted clock, a desktop of its own; switching back gives you the glass exactly as you had it",
+                      choices: [{ value: "glass", label: "Glass" }, { value: "dots", label: "Dots" }] },
+                    { name: "dotsDesktop", kind: "choice", label: "Desktop", desc: "Big: a large blossom rising behind the dock. Minimal: everything in the middle, no cards. Wallpaper: your picture, in dots",
+                      shown: () => Style.dots,
+                      choices: [{ value: "blossom", label: "Blossom" }, { value: "big", label: "Big" }, { value: "minimal", label: "Minimal" }, { value: "wallpaper", label: "Wallpaper" }] }
+                ] },
                 { title: "Glass", rows: [
                     { name: "islandOpacity", kind: "number", label: "Islands", desc: "How tinted the three islands are (mango blurs what's behind)", from: 0.2, to: 0.95, step: 0.05, format: root.percent },
                     { name: "islandSheen", kind: "number", label: "Shine", desc: "Soft light on the top half of the glass", from: 0, to: 0.2, step: 0.01, format: root.percent },
@@ -113,10 +121,16 @@ Singleton {
                     { name: "islandBorder", kind: "text", label: "Edge color", desc: "#AARRGGBB (alpha first) or #RRGGBB", placeholder: "#1fffffff", commit: t => root.setColor("islandBorder", t) },
                     { name: "glassStyle", kind: "choice", label: "Glass style", desc: "Liquid: light catches the glass edge, a glow inside the top, a shade inside the bottom",
                       choices: [{ value: "liquid", label: "Liquid" }, { value: "flat", label: "Flat" }] },
+                    { name: "surfaceStyle", kind: "choice", label: "Surface", desc: "Glass: see-through panes. Solid: one near-black material for the bar, the dock and every panel, like the dark island",
+                      choices: [{ value: "glass", label: "Glass" }, { value: "solid", label: "Solid" }] },
+                    { name: "solidOpacity", kind: "number", label: "Solid surface", desc: "Solid: how much of the wallpaper it hides", from: 0.8, to: 1, step: 0.02, format: root.percent },
                     { name: "shapeStyle", kind: "choice", label: "Shapes", desc: "Behind icons: Material's cookies, clovers and bursts, or plain circles",
                       choices: [{ value: "expressive", label: "Expressive" }, { value: "simple", label: "Circles" }] },
                     { name: "tileStyle", kind: "choice", label: "Control center tiles", desc: "An on tile fills with the accent, or stays calm with only its icon's circle in the accent",
                       choices: [{ value: "filled", label: "Filled" }, { value: "calm", label: "Calm" }] },
+                    // Panel look (panelStyle)
+                    { name: "panelStyle", kind: "choice", label: "Panels", desc: "Calm: one scale of corners, symbols and grey fills in the other panels; the accent only on what's on or chosen",
+                      choices: [{ value: "classic", label: "Classic" }, { value: "calm", label: "Calm" }] },
                     { name: "glassRim", kind: "number", label: "Rim light", desc: "The edge facing the light", from: 0, to: 0.8, step: 0.02, format: root.percent },
                     { name: "glassRimBack", kind: "number", label: "Far glint", desc: "The edge away from the light", from: 0, to: 0.5, step: 0.02, format: root.percent },
                     { name: "glassGlow", kind: "number", label: "Inner glow", desc: "Light just inside the top edge", from: 0, to: 0.25, step: 0.01, format: root.percent },
@@ -168,6 +182,24 @@ Singleton {
                     { name: "cornersEnabled", kind: "bool", label: "Rounded screen corners", desc: "Like a Mac display" },
                     { name: "cornerRadius", kind: "number", label: "Size", desc: "", from: 6, to: 28, step: 1, format: root.px },
                     { name: "cornerColor", kind: "text", label: "Color", desc: "Black blends into the screen's edge", placeholder: "black", commit: t => root.setColor("cornerColor", t) }
+                ] },
+                // ---- Motion (springs, tactile, wsdepth, goo, grace: each its own rows) ----
+                { title: "Motion", rows: [
+                    { name: "motionSprings", kind: "bool", label: "Springs", desc: "Cards grow and shrink on a spring: stopped halfway, they turn around at once and settle softly" },
+                    { name: "motionFromSource", kind: "bool", label: "Grow from where you click", desc: "A control-center tile opens into its page and back; one panel turns into the next instead of closing" },
+                    // Press physics and the notification fling (tactile)
+                    { name: "pressPhysics", kind: "bool", label: "Springy buttons", desc: "Buttons sink in when pressed and bounce back; the switches' knob stretches as it slides" },
+                    { name: "notifFling", kind: "bool", label: "Throw notifications away", desc: "Drag a card in the list sideways and let go: thrown, it flies off; the rest move up. A flick up or sideways sends the popup to the list" },
+                    // Motion: workspace depth and the elastic workspace pill
+                    { name: "workspaceDepth", kind: "bool", label: "Wallpaper depth", desc: "Switching workspaces, the wallpaper slides a little the same way as the windows, as if further away" },
+                    { name: "workspaceDepthTravel", kind: "number", label: "Depth travel", desc: "How far it slides from the first workspace to the last, of the screen's width", from: 0.04, to: 0.2, step: 0.01, format: root.percent },
+                    { name: "workspaceElastic", kind: "bool", label: "Elastic workspace pill", desc: "The bar's pill stretches toward the next workspace like a rubber band, then snaps" },
+                    // The island as a drop of water (bar/IslandDrop.qml, bar/IslandGestures.qml)
+                    { name: "islandGoo", kind: "bool", label: "Activities split off the island", desc: "Recording, the focus timer or Claude Code at work pull out of the middle island as a drop of their own, and melt back in when done" },
+                    { name: "islandGestures", kind: "bool", label: "Drag the middle island", desc: "Sideways: the song, Claude Code, the timer, one at a time. Down: a peek; far enough opens its card. Touch, pen, touchpad or mouse" },
+                    // The unlock morph (grace)
+                    { name: "unlockMorph", kind: "bool", label: "Unlock into the bar", desc: "Once you're in, the lock screen's clock shrinks and flies to the bar's clock; the bar and the dock come in around it" },
+                    { name: "reduceMotion", kind: "bool", label: "Reduce motion", desc: "Springs jump straight to where they're going: nothing slides or bounces" }
                 ] }
             ]
         },
@@ -206,6 +238,7 @@ Singleton {
                     { name: "clockLocale", kind: "choice", label: "Date language", desc: "",
                       choices: [{ value: "en_US", label: "English" }, { value: "", label: "System (Tiếng Việt)" }] },
                     { name: "clock24h", kind: "bool", label: "24-hour time", desc: "Off: 12-hour with AM/PM" },
+                    { name: "clockAccent", kind: "bool", label: "Accent colon", desc: "The colon of the bar's and the desktop's clock in the accent color; off: the text color" },
                     { name: "clockSize", kind: "number", label: "Time size", desc: "", from: 12, to: 20, step: 1, format: root.px }
                 ] },
                 { title: "Music", rows: [
@@ -225,6 +258,11 @@ Singleton {
                     { name: "volumeStep", kind: "number", label: "Volume per scroll", desc: "Scrolling on the volume", from: 0.01, to: 0.1, step: 0.01, format: root.percent },
                     { name: "batteryLow", kind: "number", label: "Battery turns red at", desc: "", from: 5, to: 40, step: 5, format: v => Math.round(v) + "%" },
                     { name: "barHideUnused", kind: "bool", label: "Hide what isn't in use", desc: "The phone while it isn't connected, the on-screen keyboard button outside tablet mode" }
+                ] },
+                // Dropping files on the bar
+                { title: "Dropping files", rows: [
+                    { name: "islandDrop", kind: "bool", label: "Drop files on the bar", desc: "Drag files over the bar: the middle island offers your phone (KDE Connect), each USB drive (a copy goes there) and the shelf" },
+                    { name: "islandShelf", kind: "bool", label: "Shelf", desc: "Holds files under the island (only where they are; nothing is copied) until you drag them out into an app. ✕ takes one off, Clear or Esc all" }
                 ] }
             ]
         },
@@ -323,6 +361,10 @@ Singleton {
                     { name: "dockRadius", kind: "number", label: "Corners", desc: "", from: 0, to: 32, step: 1, format: root.px },
                     { name: "dockDark", kind: "bool", label: "Dark dock", desc: "Near-black, like the bar's middle island (Bar → Style); its label, previews and menu too" },
                     { name: "dockOpacity", kind: "number", label: "Glass", desc: "When it isn't dark", from: 0.2, to: 0.95, step: 0.05, format: root.percent }
+                ] },
+                // Dropping files on the dock
+                { title: "Dropping files", rows: [
+                    { name: "dockDrop", kind: "bool", label: "Open files dropped on an app", desc: "Drag files onto an app's icon to open them with it (apps that can't open files don't take them); dragged to the bottom edge, files bring a hidden dock out" }
                 ] }
             ]
         },
@@ -356,7 +398,9 @@ Singleton {
                     { name: "agentsNotify", kind: "bool", label: "When a session is done", desc: "Or waits for you (a permission prompt looks the same); not while you're in its window. Show goes there",
                       status: () => Agents.sessions.length === 0 ? "" : Agents.sessions.length + " now: " + Agents.workingCount + " working, " + Agents.waitingCount + " waiting for you" },
                     { name: "agentsHold", kind: "number", label: "Once stopped for", desc: "Shorter stops, between steps, don't count", from: 1, to: 15, step: 1, format: v => Math.round(v) + " s" },
-                    { name: "agentsSound", kind: "bool", label: "Sound", desc: "A chime with it (not while Silent)" }
+                    { name: "agentsSound", kind: "bool", label: "Sound", desc: "A chime with it (not while Silent)" },
+                    { name: "agentsOneCard", kind: "bool", label: "One card per session", desc: "A new stop takes the place of the session's last card, counted (×3)" },
+                    { name: "agentsClearSeen", kind: "bool", label: "Clear once seen", desc: "Going to its window (any way), or the session working again, clears its card" }
                 ] },
                 // One row per app with a rule (Notifs.rules only changes when the rules do).
                 { title: "Per app", rows: Notifs.rules.length === 0
@@ -422,6 +466,8 @@ Singleton {
             blurb: "Super: the middle island becomes a search bar. Super+V: the clipboard. Alt+Tab: your windows, most recent first. Super+/: every shortcut. Your apps come back at login.",
             groups: [
                 { title: "Launcher", rows: [
+                    { name: "launcherStyle", kind: "choice", label: "Look", desc: "Calm: a short Search, a Suggested heading, second lines only where they help, a grey selection, and the modes as hints under the list",
+                      choices: [{ value: "classic", label: "Classic" }, { value: "calm", label: "Calm" }] },
                     { name: "launcherRows", kind: "number", label: "Results shown", desc: "Before the list scrolls", from: 4, to: 12, step: 1, format: root.count },
                     { name: "launcherFavorites", kind: "text", label: "Favorites", desc: "Shown before you type: app ids, with commas", placeholder: "foot, zen, …", commit: t => root.setList("launcherFavorites", t) },
                     { name: "launcherWidth", kind: "number", label: "Width", desc: "", from: 440, to: 800, step: 20, format: root.px },
@@ -438,6 +484,12 @@ Singleton {
                 // Launcher: translate (tr hello)
                 { title: "Translate", rows: [
                     { name: "launcherTranslate", kind: "bool", label: "Translate with tr", desc: "Type tr and some text (tr ja: hello for Japanese); Enter copies the translation. The text goes to Google Translate, only once you stop typing" }
+                ] },
+                // Launcher: snippets (;name)
+                { title: "Snippets", rows: [
+                    { name: "launcherSnippets", kind: "bool", label: "Snippets with ;", desc: "Type ; and a name: Enter pastes that text into the app you were in, Ctrl+Enter opens it to edit. ;name with no snippet by that name keeps what you copied as one" },
+                    { name: "snippetsPaste", kind: "bool", label: "Paste right away", desc: "Off: Enter only copies it" },
+                    { name: "snippetsDir", kind: "text", label: "Snippets folder", desc: "One text file each (name.txt); ~ is your home", placeholder: "~/.local/share/mine-shell/snippets" }
                 ] },
                 // Launcher: app grid
                 { title: "App grid", rows: [
@@ -457,6 +509,8 @@ Singleton {
                     { name: "switcherCell", kind: "number", label: "Space per window", desc: "", from: 60, to: 120, step: 2, format: root.px },
                     { name: "switcherRadius", kind: "number", label: "Corners", desc: "", from: 12, to: 40, step: 1, format: root.px }
                 ] },
+                // (On the Startup apps page when there is one.)
+                ...(Style.settingsStartup ? [] : [{ title: "Apps at login", rows: root.restoreRows() }]),
                 { title: "Overview", rows: [
                     { kind: "action", label: "Every window", desc: "Super+O, the hot corner or 4 fingers up · drag a window onto another workspace to move it", button: "Show", run: () => Panels.overview() },
                     { name: "overviewHotCorner", kind: "choice", label: "Hot corner", desc: "Rest the pointer there to open it",
@@ -470,6 +524,12 @@ Singleton {
                     { name: "overviewRefresh", kind: "number", label: "Update the pictures every", desc: "Your workspace's; the others about 4 times slower. 0 = only when it opens", from: 0, to: 3000, step: 100, format: v => v < 1 ? "Never" : root.ms(v) },
                     { name: "overviewDim", kind: "number", label: "Darken the screen behind", desc: "", from: 0, to: 0.8, step: 0.05, format: root.percent }
                 ] },
+                // Launcher: windows, actions, headings
+                { title: "Launcher: windows and actions", rows: [
+                    { name: "launcherWindows", kind: "bool", label: "Open windows", desc: "Type part of a window's title or its app (book, firefox); Enter goes to it, on its workspace" },
+                    { name: "launcherActions", kind: "bool", label: "Shell actions", desc: "Type night, dark, record, lock, wifi, silent, timer 10…; Enter runs it. Shut down, restart and log out open the power menu instead" },
+                    { name: "launcherHeadings", kind: "bool", label: "Headings", desc: "With the Calm look: what it finds while you type, under Apps, Windows, Actions, Settings…" }
+                ] },
                 { title: "Shortcut cheat sheet", rows: [
                     { kind: "action", label: "Every shortcut", desc: "Super+/ · read from mango's config, type to search", button: "Show", run: () => Panels.cheatsheet() },
                     { name: "cheatSheetColumns", kind: "number", label: "Columns", desc: "Auto: as many as fit", from: 0, to: 4, step: 1, format: v => v < 1 ? "Auto" : root.count(v) },
@@ -479,16 +539,47 @@ Singleton {
                     { name: "cheatSheetRadius", kind: "number", label: "Corners", desc: "", from: 12, to: 40, step: 1, format: root.px },
                     { name: "cheatSheetOpacity", kind: "number", label: "Glass", desc: "", from: 0.5, to: 0.98, step: 0.02, format: root.percent },
                     { name: "cheatSheetDim", kind: "number", label: "Darken the screen behind", desc: "0% = off", from: 0, to: 0.6, step: 0.05, format: root.percent }
+                ] },
+                // Launcher: mine pick
+                { title: "Pick from a list", rows: [
+                    { name: "launcherPick", kind: "bool", label: "Lists from scripts", desc: "A script pipes lines to mine pick; you pick one in the launcher and the script gets it, like dmenu. mine pick --help lists the options" },
+                    { kind: "info", label: "Example", text: () => "cliphist list | mine pick --with-nth 2 | cliphist decode | wl-copy" }
                 ] }
             ]
         },
-        // Startup apps (settings/StartupPage.qml)
-        StartupPage.section(root.restoreRows()),
+        // ---- Default apps (services/DefaultApps.qml, settings/DefaultAppRow.qml) -----------
+        // One row per role; `role` is DefaultApps' role id. Style.settingsDefaultApps.
+        ...(Style.settingsDefaultApps ? [{
+            id: "defaultapps", title: "Default apps", icon: "apps",
+            blurb: "Which app opens links, folders, pictures, music and the rest, for every app (xdg-mime, in ~/.config/mimeapps.list; the first change copies it to mimeapps.list.before-mine).",
+            groups: [
+                { title: "Apps", rows: [
+                    { kind: "defaultapp", role: "browser", key: "browser", label: "Web browser", desc: "Links and web pages" },
+                    { kind: "defaultapp", role: "mail", key: "mail", label: "Mail", desc: "Email links (mailto:)" },
+                    { kind: "defaultapp", role: "files", key: "files", label: "Files", desc: "Folders" },
+                    { kind: "defaultapp", role: "terminal", key: "terminal", label: "Terminal", desc: "When an app opens one (xdg-terminal-exec)",
+                      shown: () => !DefaultApps.known || DefaultApps.terminalList !== "" },
+                    { kind: "defaultapp", role: "text", key: "text", label: "Text editor", desc: "Plain text files" }
+                ] },
+                { title: "Files", rows: [
+                    { kind: "defaultapp", role: "images", key: "images", label: "Images", desc: "PNG, JPEG, WebP and GIF" },
+                    { kind: "defaultapp", role: "video", key: "video", label: "Video", desc: "MP4, WebM and MKV" },
+                    { kind: "defaultapp", role: "music", key: "music", label: "Music", desc: "MP3, FLAC and OGG" },
+                    { kind: "defaultapp", role: "pdf", key: "pdf", label: "PDF", desc: "PDF documents" },
+                    { kind: "defaultapp", role: "archives", key: "archives", label: "Archives", desc: "ZIP, TAR, TAR.GZ, 7Z and RAR" }
+                ] }
+            ]
+        }] : []),
+        // Startup apps page (settingsStartup; settings/StartupPage.qml)
+        ...(Style.settingsStartup ? [StartupPage.section(root.restoreRows())] : []),
         {
             id: "panels", title: "Popups & panels", icon: "widgets",
             blurb: "The control center, the Now Playing card, the volume and brightness popup, the power menu, the password dialog, your phone and Tailscale.",
             groups: [
                 { title: "Control center", rows: [
+                    { name: "ccLayout", kind: "choice", label: "Layout", desc: "Modules: Wi-Fi, Bluetooth… as one block with night light and dark mode beside it, the sliders and music next, other switches as circles, screenshot and record by lock / settings / power. Edit still shows the tiles",
+                      choices: [{ value: "tiles", label: "Tiles" }, { value: "modules", label: "Modules" }] },
+                    { name: "ccRoundsPerRow", kind: "number", label: "Switches in a row", desc: "Modules: the small round switches", from: 3, to: 6, step: 1, format: root.count },
                     { name: "ccWidth", kind: "number", label: "Width", desc: "", from: 340, to: 520, step: 10, format: root.px },
                     { name: "ccRadius", kind: "number", label: "Corners", desc: "", from: 12, to: 40, step: 1, format: root.px },
                     { name: "ccPadding", kind: "number", label: "Padding", desc: "Card edge to the tiles; the tiles' corners follow", from: 6, to: 24, step: 1, format: root.px },
@@ -512,6 +603,7 @@ Singleton {
                     { name: "lyricsOnDesktop", kind: "bool", label: "On the desktop", desc: "The song's lines gliding by in the music card on the desktop (timed lyrics only); click a line to go there" },
                     { name: "lyricsBarWidth", kind: "number", label: "Bar line width", desc: "Fixed, so the island stays put while lines change", from: 160, to: 420, step: 10, format: root.px },
                     { name: "lyricsCardHeight", kind: "number", label: "Card lyrics height", desc: "", from: 120, to: 320, step: 8, format: root.px },
+                    { name: "lyricsQuietEmpty", kind: "bool", label: "Quiet when there are none", desc: "While looking, or when a song has no lyrics: one line in the card instead of the empty state; the card grows when they come" },
                     { name: "lyricsDesktopHeight", kind: "number", label: "Desktop lyrics height", desc: "", from: 90, to: 320, step: 10, format: root.px },
                     { name: "lyricsDesktopBlur", kind: "number", label: "Desktop lyrics edge blur", desc: "Where the lines fade out at the top and bottom; 0 = none", from: 0, to: 8, step: 0.5, format: root.halfPx },
                     { name: "lyricsOffset", kind: "number", label: "Timing", desc: "Lines this much earlier (below 0: later)", from: -2, to: 2, step: 0.1, format: v => (v > 0.04 ? "+" : "") + v.toFixed(1) + " s" },
@@ -570,6 +662,11 @@ Singleton {
                           : "To do: " + Tailscale.operatorCommand + " in a terminal" },
                     { name: "tailscaleCopy", kind: "choice", label: "Click a device to copy", desc: "Right click (or a long press): the other one",
                       choices: [{ value: "ip", label: "Its IP" }, { value: "name", label: "Its name" }] },
+                    { name: "tailscaleMachines", kind: "text", label: "Your machines", desc: "Names with commas: the page and desktop widget show their CPU, memory, disk, heat and battery (over ssh, with your key)", placeholder: "home-server, desktop", commit: t => root.setList("tailscaleMachines", t) },
+                    { name: "tailscaleMachinesNotify", kind: "bool", label: "Auto-alerts for your machines", desc: "Notify when one goes offline, loses power, runs hot or gets low on disk (Windows PCs aren't polled in the background)" },
+                    { name: "tailscaleMachinesWatch", kind: "number", label: "Background check every", desc: "For Linux or battery machines (offline comes from Tailscale with no ssh)", from: 1, to: 30, step: 1, format: v => Math.round(v) + " min" },
+                    { name: "tailscaleMachinesPoll", kind: "number", label: "Ask your machines every (page open)", desc: "While the Tailscale page is open", from: 5, to: 60, step: 5, format: v => Math.round(v) + " s" },
+                    { name: "tailscaleMachinesDesktopPoll", kind: "number", label: "Desktop widget updates every", desc: "Pauses when covered by a window or the screen is off", from: 10, to: 120, step: 5, format: v => Math.round(v) + " s" },
                     { name: "tailscaleHideAfterDays", kind: "number", label: "Fold away devices offline for", desc: "Under \"older devices\" on the page", from: 0, to: 180, step: 5,
                       format: v => v <= 0 ? "Never" : Math.round(v) + " days" },
                     { name: "tailscalePollOpen", kind: "number", label: "Check every (control center open)", desc: "", from: 2, to: 30, step: 1, format: v => Math.round(v) + " s" },
@@ -616,6 +713,10 @@ Singleton {
                     { name: "songSource", kind: "choice", label: "Listen to", desc: "Shazam gets a fingerprint of the sound (not the sound). A right click on the tile takes the other one",
                       choices: [{ value: "output", label: "What plays here" }, { value: "mic", label: "Microphone" }] },
                     { name: "songListenSeconds", kind: "number", label: "Give up after", desc: "Three tries in that time; the first after a third of it", from: 6, to: 30, step: 3, format: v => Math.round(v) + " s" }
+                ] },
+                // ---- Keyboard in the control center (cckeys) ----
+                { title: "Keyboard", rows: [
+                    { name: "ccKeyboard", kind: "bool", label: "Use it with the keys", desc: "Arrows or h j k l move a ring, Tab goes in order, Enter or Space clicks, → opens a row's page, ← or Esc goes back, ← → move a slider. The ring shows only after a key" }
                 ] }
             ]
         },
@@ -652,6 +753,50 @@ Singleton {
                 ] }
             ]
         },
+        // ---- Touchpad & mouse (services/InputConfig.qml) ---------------------------------------
+        // mango's keys, not knobs: each row gets and sets its value through
+        // InputConfig (written to mine-input.conf). Style.settingsInput.
+        ...(Style.settingsInput ? (() => {
+            const row = (kind, key, label, desc, more) => Object.assign({
+                kind: kind, key: key, label: label, desc: desc,
+                get: () => InputConfig.value(key), set: v => InputConfig.set(key, v), flip: () => InputConfig.flip(key)
+            }, more ?? {});
+            const speed = v => Math.abs(v) < 0.005 ? "Normal" : (v > 0 ? "+" : "−") + Math.round(Math.abs(v) * 100) + "%";
+            const scroll = { from: 0.1, to: 3, step: 0.05, format: root.times };
+            const pointer = { from: -1, to: 1, step: 0.05, format: speed };
+            const accel = { choices: [{ value: 2, label: "Adaptive" }, { value: 1, label: "Flat" }] };
+            return [{
+                id: "input", title: "Touchpad & mouse", icon: "touchpad_mouse",
+                blurb: "mango's settings for every touchpad and mouse. The shell keeps them in its own file, which mango reads after its config.conf, and has mango take them at once.",
+                groups: [
+                    { title: "", rows: [
+                        { kind: "info", key: "status", label: "Where it's kept", text: () => InputConfig.status }
+                    ] },
+                    { title: "Touchpad", rows: [
+                        row("bool", "tap_to_click", "Tap to click", "One finger clicks, two right-click, three middle-click"),
+                        row("bool", "tap_and_drag", "Tap and drag", "Tap, then touch again and move to drag"),
+                        row("bool", "trackpad_natural_scrolling", "Natural scrolling", "The page moves with your fingers, as on a phone"),
+                        row("number", "trackpad_scroll_factor", "Scroll speed", "", scroll),
+                        row("bool", "trackpad_disable_while_typing", "Off while typing", "So a palm doesn't move the pointer"),
+                        row("choice", "trackpad_click_method", "Pressing down", "Areas: the bottom right corner right-clicks. Fingers: two fingers right-click, three middle-click",
+                            { choices: [{ value: 1, label: "Areas" }, { value: 2, label: "Fingers" }] }),
+                        row("number", "trackpad_accel_speed", "Pointer speed", "", pointer),
+                        row("choice", "trackpad_accel_profile", "Acceleration", "Adaptive: a quick move goes further. Flat: as far as your finger, at any speed", accel)
+                    ] },
+                    { title: "Mouse", rows: [
+                        row("bool", "mouse_natural_scrolling", "Natural scrolling", "The wheel moves the page the other way"),
+                        row("number", "axis_scroll_factor", "Scroll speed", "The wheel", scroll),
+                        row("number", "mouse_accel_speed", "Pointer speed", "", pointer),
+                        row("choice", "mouse_accel_profile", "Acceleration", "Adaptive: a quick move goes further. Flat: as far as the mouse, at any speed", accel),
+                        row("bool", "mouse_left_handed", "Left-handed", "The left and right buttons swap")
+                    ] },
+                    { title: "", rows: [
+                        { kind: "action", key: "restore", label: "Back to mango's config", desc: "Every value here as config.conf sets it", button: "Undo", confirm: true,
+                          run: () => InputConfig.restore() }
+                    ] }
+                ]
+            }];
+        })() : []),
         {
             id: "wallpaper", title: "Wallpaper", icon: "wallpaper",
             blurb: "All the shell's colors follow it.",
@@ -703,10 +848,13 @@ Singleton {
                     root.widgetRow("music", "Music", "Cover, song, buttons and lyrics, while something plays"),
                     root.widgetRow("system", "System", "CPU, memory and temperature rings, network speed"),
                     root.widgetRow("calendar", "Calendar", "This month, and today's events if you set a calendar"),
+                    root.widgetRow("machines", "Your machines", "CPU, memory, disk, heat and power of your Tailscale machines (pauses when covered)"),
                     { name: "desktopWidgetsSide", kind: "choice", label: "Where", desc: "Next to the clock, or above it (at the bottom; under it elsewhere)",
                       choices: [{ value: "auto", label: "Auto" }, { value: "beside", label: "Beside" }, { value: "stacked", label: "Stacked" }] },
                     { name: "desktopWidgetOpacity", kind: "number", label: "Glass", desc: "How solid the cards are", from: 0.3, to: 1, step: 0.05, format: root.percent },
-                    { name: "desktopMusicTint", kind: "number", label: "Cover color in the music card", desc: "0 = plain glass", from: 0, to: 1, step: 0.05, format: root.percent }
+                    { name: "desktopMusicTint", kind: "number", label: "Cover color in the music card", desc: "0 = plain glass", from: 0, to: 1, step: 0.05, format: root.percent },
+                    { name: "desktopMusicWhen", kind: "choice", label: "Show the music card", desc: "Only with lyrics: just while the song has timed lyrics to read (the middle island shows the song anyway)",
+                      choices: [{ value: "always", label: "Always" }, { value: "lyrics", label: "Only with lyrics" }] }
                 ] },
                 { title: "Night light", rows: [
                     { name: "nightLightMode", kind: "choice", label: "Night light", desc: "Warmer colors, easier on the eyes in the evening",
@@ -838,7 +986,11 @@ Singleton {
                     { name: "lockShowMedia", kind: "bool", label: "Now playing", desc: "The song or video playing, with its buttons, in both styles. Off: anyone at the laptop can't see what you listen to or watch" }
                 ] },
                 { title: "Unlock", rows: [
-                    { name: "lockFace", kind: "bool", label: "Unlock with your face", desc: "The IR camera, like Windows Hello: it looks once you move the mouse or type on the lock (not the moment it locks), when you come back to it, or when you click your picture. The password always works too" }
+                    { name: "lockFace", kind: "bool", label: "Unlock with your face", desc: "The IR camera, like Windows Hello: it looks once you move the mouse or type on the lock (not the moment it locks), when you come back to it, or when you click your picture. The password always works too" },
+                    // Lock grace (lockGraceSeconds)
+                    { name: "lockGraceSeconds", kind: "choice", label: "Ask for the password after",
+                      desc: "When the lock comes up by itself because you left the laptop alone, a key, click or touch this soon after opens it without the password. Never for a lock you start, before sleep or after waking up; over as soon as the laptop sleeps, the lid closes or the screen goes off",
+                      choices: [{ value: 0, label: "Off" }, { value: 5, label: "5 s" }, { value: 10, label: "10 s" }, { value: 30, label: "30 s" }, { value: 60, label: "1 min" }] }
                 ] },
                 { title: "Behind", rows: [
                     { name: "lockWallpaperBlur", kind: "number", label: "Wallpaper blur", desc: "Panel style (the simple one shows the wallpaper sharp)", from: 0, to: 1, step: 0.05, format: root.percent }
@@ -899,6 +1051,7 @@ Singleton {
                     { name: "screenTimeIdle", kind: "number", label: "Stops after no input for", desc: "Counted up to your last input; a fullscreen window or a playing video goes on",
                       from: 60, to: 900, step: 30, format: root.after },
                     { name: "screenTimeDays", kind: "number", label: "Keep", desc: "", from: 7, to: 90, step: 1, format: v => Math.round(v) + " days" },
+                    { name: "screenTimeProjects", kind: "bool", label: "Terminal time by project", desc: "Split by the git repository (or folder) of what runs in the terminal; only its name is kept" },
                     { name: "screenTimePopupWidth", kind: "number", label: "Popup width", desc: "", from: 300, to: 440, step: 10, format: root.px }
                 ] },
                 { title: "Break reminders", rows: [
@@ -957,6 +1110,10 @@ Singleton {
                 ] }
             ]
         },
+        // Keyboard shortcuts page (settingsShortcuts; settings/ShortcutsPage.qml)
+        ...(Style.settingsShortcuts ? [ShortcutsPage.section] : []),
+        // Displays page (settingsDisplays; settings/DisplaysPage.qml)
+        ...(Style.settingsDisplays ? [DisplaysPage.section] : []),
         {
             id: "about", title: "About", icon: "info",
             blurb: "Everything here is also in Style.qml, with a comment for each knob.",
@@ -964,7 +1121,16 @@ Singleton {
                 { kind: "info", label: "Quickshell", text: () => root.quickshell },
                 { kind: "info", label: "Shell folder", text: () => Quickshell.shellDir },
                 { kind: "info", label: "Your changes", text: () => Settings.path },
+                // Settings pages: Default apps, Touchpad & mouse
+                { name: "settingsDefaultApps", kind: "bool", label: "Default apps page", desc: "Which app opens links, folders, pictures and the rest" },
+                { name: "settingsInput", kind: "bool", label: "Touchpad & mouse page", desc: "mango's settings for them, in its file mine-input.conf" },
+                // Startup apps page (settingsStartup)
+                { name: "settingsStartup", kind: "bool", label: "Startup apps page", desc: "What starts when you log in, with a switch for each app" },
                 { kind: "action", label: "Style.qml", desc: "Every knob, with comments (opens in micro)", button: "Edit", run: () => Panels.editStyle() },
+                // Keyboard shortcuts page (settingsShortcuts)
+                { name: "settingsShortcuts", kind: "bool", label: "Keyboard shortcuts page", desc: "Every mango key from its config, with Edit to open its line" },
+                // Displays page (settingsDisplays)
+                { name: "settingsDisplays", kind: "bool", label: "Displays page", desc: "Each screen's scale and rotation (and resolution when wlr-randr is installed), tried live for 15 s" },
                 { kind: "action", label: "Reset everything", desc: "Every setting back to Style.qml", button: "Reset all", confirm: true, run: () => Settings.resetAll() }
             ]
         }

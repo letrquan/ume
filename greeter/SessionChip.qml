@@ -5,7 +5,8 @@ import qs.common
 // The login screen's bottom-left corner: a white see-through pill with the
 // session that will start ("mango ⌃"); click it for the others, listed
 // above it. With more than one person on the laptop, a second pill picks
-// who logs in. Same look as the lock's ⏻ buttons.
+// who logs in. Same look as the lock's ⏻ buttons. In the dots look: plain
+// dark pills, and the one chosen in the list is white.
 Item {
     id: root
 
@@ -35,7 +36,7 @@ Item {
 
         // The shadow only on the pills: a layer on the whole chip would cut
         // off the list that opens above it.
-        layer.enabled: true
+        layer.enabled: !Style.dots
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowColor: Qt.rgba(0, 0, 0, 0.3)
@@ -77,8 +78,8 @@ Item {
         width: 250
         height: column.implicitHeight + 12
         radius: 16
-        color: Qt.rgba(0.1, 0.1, 0.12, 0.62)
-        border.color: Qt.rgba(1, 1, 1, 0.16)
+        color: Style.dots ? Colors.surface : Qt.rgba(0.1, 0.1, 0.12, 0.62)
+        border.color: Style.dots ? Style.dotLine : Qt.rgba(1, 1, 1, 0.16)
         border.width: 1
         opacity: root.open ? 1 : 0
         visible: opacity > 0.01
@@ -100,10 +101,12 @@ Item {
 
                 Rectangle {
                     required property var modelData
+                    readonly property bool white: Style.dots && modelData.on
+                    readonly property color ink: white ? Colors.surface : "white"
                     width: column.width
                     height: 32
                     radius: 10
-                    color: Qt.rgba(1, 1, 1, rowHover.hovered ? 0.14 : 0)
+                    color: white ? Colors.textOnSurface : Qt.rgba(1, 1, 1, rowHover.hovered ? 0.14 : 0)
                     Behavior on color { ColorAnimation { duration: Motion.fast } }
 
                     Icon {
@@ -113,7 +116,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         name: "check"
                         size: 16
-                        color: "white"
+                        color: parent.ink
                         opacity: modelData.on ? 1 : 0
                     }
                     StyledText {
@@ -123,7 +126,7 @@ Item {
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.name
-                        color: "white"
+                        color: parent.ink
                         weight: modelData.on ? 650 : 500
                         elide: Text.ElideRight
                     }
@@ -161,9 +164,10 @@ Item {
         height: 34
         radius: height / 2
         readonly property real a: pillTap.pressed ? 0.34 : pillHover.hovered ? 0.26 : 0.18
-        color: Qt.rgba(1 - root.boost, 1 - root.boost, 1 - root.boost, a * (1 - root.boost) + (a + 0.2) * root.boost)
+        color: Style.dots ? Qt.lighter(Style.dotButton, pillHover.hovered ? 1.5 : 1)
+            : Qt.rgba(1 - root.boost, 1 - root.boost, 1 - root.boost, a * (1 - root.boost) + (a + 0.2) * root.boost)
         border.color: Qt.rgba(1, 1, 1, 0.22)
-        border.width: 1
+        border.width: Style.dots ? 0 : 1
         Behavior on color { ColorAnimation { duration: Motion.fast } }
 
         Row {

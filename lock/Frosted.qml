@@ -19,6 +19,16 @@ Item {
     // like a Mac's (the mac style's field and music card).
     property real saturation: 0.2
 
+    // The dots look: a plain dark pane, nothing behind it to blur.
+    Rectangle {
+        anchors.fill: parent
+        visible: Style.dots
+        radius: root.radius
+        color: Colors.surfaceContainerLow
+        border.width: 1
+        border.color: Colors.outlineVariant
+    }
+
     ShaderEffectSource {
         id: piece
         anchors.fill: parent
@@ -26,7 +36,7 @@ Item {
         sourceRect: root.area
         // A quarter of the size is plenty under a strong blur.
         textureSize: Qt.size(Math.max(1, Math.round(root.area.width / 4)), Math.max(1, Math.round(root.area.height / 4)))
-        live: true
+        live: !Style.dots
         visible: false
     }
 
@@ -44,7 +54,8 @@ Item {
 
     Item {
         anchors.fill: parent
-        layer.enabled: true
+        visible: !Style.dots
+        layer.enabled: !Style.dots
         layer.effect: MultiEffect {
             maskEnabled: true
             maskSource: shape
@@ -64,8 +75,10 @@ Item {
     }
 
     Glass {
+        visible: !Style.dots
         anchors.fill: parent
         radius: root.radius
         color: root.tint
+        solid: false
     }
 }

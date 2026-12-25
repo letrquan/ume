@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Services.Notifications
 import qs.common
 import qs.services
@@ -23,6 +24,12 @@ Clickable {
         else
             Notifs.setCenter(!Notifs.centerOpen);
     }
+    // Clicked under the control center: it turns into the list (IslandState.spotAt).
+    Component.onCompleted: IslandState.addSpot("notifications", root, () => {
+        const win = root.QsWindow.window;
+        return win ? { screen: win.screen?.name ?? "", rect: win.itemRect(root) } : null;
+    })
+    Component.onDestruction: IslandState.dropSpot(root)
 
     Item {
         width: Style.iconSize

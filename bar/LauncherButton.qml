@@ -12,7 +12,16 @@ Clickable {
     tipShortcut: "mine:launcher"
     onClicked: LauncherState.toggle(Monitors.screenOf(root))
 
+    // (The dots look: ume's five petals.)
+    Loader {
+        active: Style.dots
+        visible: active
+        sourceComponent: DotLogo {
+            opacity: root.containsMouse ? 1 : 0.92
+        }
+    }
     Shape {
+        visible: !Style.dots
         width: 18
         height: 18
         // (The shell's mark: it keeps its shape with simple shapes too.)

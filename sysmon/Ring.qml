@@ -5,6 +5,7 @@ import qs.common
 
 // A round gauge: a soft track, an arc filled to `value` (0-1) from the top,
 // the number in the middle and a small label under it. Red past `warn`.
+// Style.panelCalm: the arc in the text color (a level, not a state).
 Item {
     id: root
 
@@ -12,11 +13,11 @@ Item {
     property string text: ""
     property string label: ""
     property bool warn: false
-    property real size: 58
+    property real size: Style.dots ? 72 : 58
     property real thickness: 5
     readonly property bool hovered: hover.hovered
 
-    readonly property color tint: warn ? Colors.error : Colors.primary
+    readonly property color tint: warn ? Colors.error : Style.panelCalm ? Colors.textOnSurface : Colors.primary
     // Animated, so the arc glides between reads.
     property real shown: Math.max(0, Math.min(1, value))
     Behavior on shown {
@@ -36,6 +37,7 @@ Item {
         height: root.size
         anchors.horizontalCenter: parent.horizontalCenter
         preferredRendererType: Q.Shape.CurveRenderer     // smooth edges
+        visible: !Style.dots
 
         Q.ShapePath {
             fillColor: "transparent"
@@ -68,7 +70,25 @@ Item {
         }
     }
 
+    Loader {
+        anchors.fill: gauge
+        active: Style.dots
+        sourceComponent: DotRing {
+            count: 28
+            dot: 2
+            value: root.shown
+        }
+    }
+    DotText {
+        centred: true
+        visible: Style.dots
+        anchors.centerIn: gauge
+        px: 23
+        text: root.text
+    }
+
     StyledText {
+        visible: !Style.dots
         anchors.centerIn: gauge
         text: root.text
         role: "title"

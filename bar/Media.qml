@@ -33,7 +33,8 @@ Reveal {
     readonly property string title: player?.trackTitle ?? ""
     readonly property string artist: player?.trackArtist ?? ""
 
-    readonly property string song: artist !== "" ? title + "  ·  " + artist : title
+    // (The dots look: only its name.)
+    readonly property string song: artist !== "" && !Style.dots ? title + "  ·  " + artist : title
 
     anchors.verticalCenter: parent?.verticalCenter
     shown: title !== "" && maxWidth >= 60
@@ -111,8 +112,40 @@ Reveal {
                     root.player?.next();
             }
 
+            // The dots look: the cover in dots, play/pause in its place while
+            // paused or hovered. Loaded only while the song item is shown.
+            Loader {
+                anchors.verticalCenter: parent.verticalCenter
+                active: Style.dots && (root.shown || root.visible)
+                visible: active
+                sourceComponent: Item {
+                    readonly property bool shows: !root.playing || track.containsMouse
+                    implicitWidth: 22
+                    implicitHeight: 22
+
+                    DotPicture {
+                        anchors.fill: parent
+                        visible: !parent.shows
+                        across: 8
+                        source: Players.art(root.player)
+                    }
+                    Icon {
+                        anchors.centerIn: parent
+                        visible: parent.shows
+                        name: root.playing ? "pause" : "play_arrow"
+                        size: 20
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -2
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.player?.togglePlaying()
+                    }
+                }
+            }
             // Cover art, with play/pause on top while paused or hovered.
             ClippingRectangle {
+                visible: !Style.dots
                 anchors.verticalCenter: parent.verticalCenter
                 width: 20
                 height: 20
@@ -122,7 +155,7 @@ Reveal {
                 Image {
                     id: art
                     anchors.fill: parent
-                    source: Players.art(root.player)
+                    source: Style.dots ? "" : Players.art(root.player)
                     sourceSize: Qt.size(40, 40)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true

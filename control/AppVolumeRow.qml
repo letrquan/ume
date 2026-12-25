@@ -14,7 +14,26 @@ Item {
     // While dragging, show where the finger is, not the system's echo.
     property bool dragging: false
     property real dragValue: 0
-    readonly property real shown: Math.max(0, Math.min(1, dragging ? dragValue : value))
+    readonly property real shown: Math.max(0, Math.min(1, dragging ? dragValue : keyValue >= 0 ? keyValue : value))
+
+    // The keys (control/KeyNav.qml): one stop; ← → step it, Enter mutes
+    // (as LevelSlider does).
+    readonly property string navKind: "slider"
+    readonly property real navRadius: Style.radiusS
+    property real keyValue: -1
+    function navStep(by) {
+        keyValue = Math.max(0, Math.min(1, (keyValue >= 0 ? keyValue : value) + by));
+        keyRest.restart();
+        ControlState.setVolume(root.node, keyValue);
+    }
+    function navActivate() {
+        ControlState.toggleMute(root.node);
+    }
+    Timer {
+        id: keyRest
+        interval: 800
+        onTriggered: root.keyValue = -1
+    }
 
     implicitHeight: 44
 

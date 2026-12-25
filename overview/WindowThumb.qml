@@ -123,7 +123,7 @@ Item {
             anchors.fill: parent
             anchors.margins: -pad
             radius: root.radius
-            color: Style.alpha(Colors.surfaceContainer, 0.92)
+            color: Style.pane(0.92)
             shadowColor: Style.alpha(Colors.shadow, root.hovered ? 0.6 : 0.42)
             shadowBlur: 48
             shadowOffset: Qt.point(0, 14)

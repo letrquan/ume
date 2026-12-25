@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs.common
 import qs.services
 import qs.osk
@@ -78,7 +79,7 @@ Item {
         }
         const inside = Style.islandPadding * 2 + others + Style.islandSpacing * count + 16;
         if (slot.island === leftIsland)
-            return centerIsland.x - leftIsland.x - inside;
+            return centerIsland.x - islandDrop.room - leftIsland.x - inside;
         if (slot.island === rightIsland)
             return root.width - Style.islandSide - (centerIsland.x + centerIsland.width) - inside;
         return Style.titleMaxWidth;
@@ -116,7 +117,7 @@ Item {
             count++;
         }
         const gap = 8;
-        const side = Math.max(fixedWidth(leftIsland, leftRepeater), fixedWidth(rightIsland, rightRepeater));
+        const side = Math.max(fixedWidth(leftIsland, leftRepeater) + islandDrop.room, fixedWidth(rightIsland, rightRepeater));
         const half = root.width / 2 - Style.islandSide - side - gap;
         return 2 * half - Style.islandPadding * 2 - others - Style.islandSpacing * count;
     }
@@ -193,6 +194,88 @@ Item {
             BarSlot { island: rightIsland; components: root.items }
         }
     }
+
+    // ---- The island as a drop of water (Style.islandGoo, Style.islandGestures) ---------
+    // A live activity pulls out of the middle island as a drop of its own
+    // (IslandDrop), the island can be dragged sideways and down
+    // (IslandGestures), and while the drop moves IslandGoo draws the two as
+    // one shape of water; pulled down, a stand-in window (IslandPeek) draws
+    // the island stretched. At rest each draws its own plain glass, as
+    // before, and with both off nothing here shows.
+    IslandDrop {
+        id: islandDrop
+        island: centerIsland
+    }
+    // The unlock morph (services/UnlockMorph.qml) hides the middle island
+    // while its stand-in grows around the clock: the drop beside it goes with
+    // it, and shows again with the real island.
+    Binding {
+        target: islandDrop
+        property: "opacity"
+        value: 0
+        when: UnlockMorph.coverIsland
+    }
+    // Where the drop rests, for the bar's click area (Bar.qml): not the
+    // drop itself, which moves.
+    readonly property alias dropRest: islandDropRest
+    Item {
+        id: islandDropRest
+        x: centerIsland.x - islandDrop.room
+        y: Style.islandTop
+        width: Math.max(0, islandDrop.room - islandDrop.gap)
+        height: Style.islandHeight
+    }
+    IslandGestures {
+        id: islandGestures
+        parent: centerIsland
+        island: centerIsland
+        barRoom: Math.max(0, root.height - Style.islandTop - Style.islandHeight - 1)
+    }
+    readonly property bool gooActive: (islandDrop.melting || (islandGestures.stretched && !islandGestures.peekCovering))
+        && !centerIsland.hidden
+    // Loaded only while the drop splits/merges or the island is pulled down,
+    // avoiding a permanent idle goo.frag.qsb ShaderEffect on the bar.
+    Loader {
+        id: islandGooLoader
+        parent: centerIsland
+        z: -1
+        active: root.gooActive
+        sourceComponent: IslandGoo {
+            readonly property bool splitting: islandDrop.melting
+            // Pulled down, until the stand-in is up: as far as this window
+            // has room for.
+            readonly property bool stretching: islandGestures.stretched && !islandGestures.peekCovering
+            // In the island's own coordinates: the island (stretched while
+            // pulled) and the drop on its way.
+            readonly property rect islandBox: stretching ? islandGestures.stretchRect : Qt.rect(0, 0, centerIsland.width, Style.islandHeight)
+            readonly property rect dropBox: Qt.rect(islandDrop.x - centerIsland.x, 0, islandDrop.width, Style.islandHeight)
+            readonly property real leftEdge: Math.min(islandBox.x, splitting ? dropBox.x : islandBox.x) - 4
+
+            island: centerIsland
+            x: leftEdge
+            y: -4
+            width: islandBox.x + islandBox.width + 4 - leftEdge
+            height: islandBox.height + 8
+            a: Qt.rect(islandBox.x - x, islandBox.y - y, islandBox.width, islandBox.height)
+            radiusA: stretching ? islandGestures.stretchRadius : Style.islandRadius
+            b: splitting ? Qt.rect(dropBox.x - x, dropBox.y - y, dropBox.width, dropBox.height) : Qt.rect(0, 0, 0, 0)
+            blend: islandDrop.blend
+        }
+    }
+    LazyLoader {
+        active: islandGestures.peekWanted
+        IslandPeek {
+            screen: root.QsWindow.window?.screen ?? null
+            gestures: islandGestures
+            island: centerIsland
+        }
+    }
+    Binding { target: centerIsland; property: "shapeHidden"; value: root.gooActive || islandGestures.peekCovering }
+    Binding { target: centerIsland; property: "width"; when: islandGestures.sliding; value: islandGestures.islandWidth }
+    Binding { target: centerIsland; property: "contentShift"; value: islandGestures.homeShift }
+    Binding { target: centerIsland; property: "clipContent"; value: islandGestures.sliding }
+    // (What's in it fades as it's pulled once its picture is taken.)
+    Binding { target: centerIsland; property: "contentFade"; value: islandGestures.peekCovering ? 0 : islandGestures.faceShot.toString() === "" ? 1 : islandGestures.faceFade }
 
     // ---- The widgets, by name ---------------------------------------------------------
     // (Inside a BarSlot, `parent` is the BarSlot.)

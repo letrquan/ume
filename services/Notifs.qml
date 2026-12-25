@@ -88,6 +88,22 @@ Singleton {
         save();
     }
 
+    // A Claude Code session's card (services/Agents.qml): gone once you've
+    // been to its window.
+    function dismissAgent(agent) {
+        for (const e of list.filter(x => x.agent === agent))
+            dismiss(e.key);
+    }
+
+    // Out of the list without a word to the card: its notification expires
+    // (the app hears it timed out), as when a repeat takes its place.
+    function letGo(e) {
+        const n = live[e.key];
+        delete live[e.key];
+        list = list.filter(x => x !== e);
+        n?.expire();
+    }
+
     // Stop showing as a popup; it stays in the list (unless it's transient).
     function hidePopup(key) {
         const e = find(key);
@@ -211,19 +227,31 @@ Singleton {
             mute(e, n, fresh);
             return;
         }
+        // One card per Claude Code session (services/Agents.qml names it in
+        // x-mine-agent): a new stop takes the place of the session's last
+        // card, counted on it ("×3"), and pops up as a new one would.
+        e.agent = String(n.hints?.["x-mine-agent"] ?? "");
+        if (fresh && e.agent !== "") {
+            const last = list.find(x => x.agent === e.agent);
+            if (last !== undefined) {
+                e.count = (last.count ?? 1) + 1;
+                e.first = last.first ?? last.time;
+                letGo(last);
+            }
+        }
         // The same again while the first is still in the list: counted on it.
-        const first = fresh ? list.find(x => sameAs(x, e) && (fromPhone(n) !== null || Date.now() - x.time < repeatWindow)) : undefined;
+        const first = fresh && e.agent === "" ? list.find(x => sameAs(x, e) && (fromPhone(n) !== null || Date.now() - x.time < repeatWindow)) : undefined;
         if (first !== undefined) {
             repeat(first, n);
             return;
         }
         e.read = centerOpen;
         // While the launcher, the clipboard, the calendar, the Now Playing
-        // card is open it owns the middle island: straight
-        // to the list (the System popup too, when it grew out of the middle
-        // island).
+        // card or the drop card (files dragged over the bar)
+        // is open it owns the middle island: straight to the list (the System
+        // popup too, when it grew out of the middle island).
         e.popup = !centerOpen && !LauncherState.open && !ClipboardState.open && !CalendarState.open
-                  && !NowPlayingState.open
+                  && !NowPlayingState.open && !FileDrop.cardOpen
                   && !(SysmonState.open && SysmonState.island === "center")
                   && ((!dnd && !fullscreenQuiet && !privacyQuiet) || e.urgency === NotificationUrgency.Critical);
         // "List only" (Style.notifRules): never a popup or sound, urgent or not.
@@ -347,7 +375,24 @@ Singleton {
             if (++kept > liveMax)
                 n.expire();      // closed() drops it from `live`
         }
+        // The shell's own (x-mine-own: Claude Code, drives, breaks,
+        // screenshots, updates...): each one keeps a notify-send waiting for
+        // its buttons. Let go Style.notifOwnButtonsMinutes after it came; the
+        // card stays in the list as text. Not while it's a popup, resident,
+        // without a timeout (a ringing timer) or being answered. Also runs
+        // each minute (onNowChanged).
+        const ownLife = Style.notifOwnButtonsMinutes * 60000;
+        if (ownLife <= 0)
+            return;
+        const at = Date.now();
+        for (const e of list.slice()) {
+            const n = live[e.key];
+            if (n && n.hints?.["x-mine-own"] && !e.popup && !e.resident && e.timeout !== 0
+                    && e.key !== replying && at - e.time >= ownLife)
+                n.expire();
+        }
     }
+    onNowChanged: trim()
 
     function limitPopups() {
         const shown = list.filter(e => e.popup);
@@ -830,6 +875,7 @@ Singleton {
 
     Component.onCompleted: {
         const dir = historyPath.substring(0, historyPath.lastIndexOf("/"));
-        Quickshell.execDetached(["mkdir", "-p", dir]);
+        if (dir !== "" && dir !== Settings.stateDir)
+            Quickshell.execDetached(["mkdir", "-p", dir]);
     }
 }

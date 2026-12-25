@@ -10,24 +10,37 @@ import qs.services
 // The control changes the knob through Settings (it applies at once); ↺
 // appears when you changed it and puts the Style.qml default back.
 // Kind "baritems" is the whole width instead: the bar items editor; so is
-// "cctiles", the control center tiles editor (`shown`: true or false), and
+// "cctiles", the control center tiles editor (`shown`: true or false),
 // "custom", a row that draws itself: `source`, a QML file in settings/ with
-// a `row` property (it gets this row's data: Startup apps).
+// a `row` property (it gets this row's data: Keyboard shortcuts, Displays),
+// and "defaultapp", one role of Default apps (DefaultAppRow: `role`).
+// A row that isn't a knob can bring its own value: `get()`, and `set(v)`
+// for a number or a choice (`flip()` for a switch).
+// Style.panelCalm: 16 px in on both sides, grey buttons, the wallpaper's
+// corners radiusS.
 Item {
     id: row
+
+    readonly property bool calm: Style.panelCalm
 
     required property var modelData
     readonly property var r: modelData
     readonly property bool knob: r.name !== undefined
     // The knobs ↺ puts back (`resets` when a row sets several together).
     readonly property var resets: r.resets ?? (knob ? [r.name] : [])
-    readonly property bool overridden: resets.some(name => Settings.changed(name))
+    // The dots look decides this one (Settings.fixed): it can't be changed
+    // meanwhile, and what you had stays saved.
+    readonly property bool fixed: knob && Settings.fixed(r.name)
+    readonly property bool overridden: !fixed && resets.some(name => Settings.changed(name))
     // The value the shell uses right now (your change or the default).
-    readonly property var current: knob ? Style[r.name] : undefined
-    readonly property bool wide: r.kind === "baritems" || r.kind === "cctiles" || r.kind === "custom"
+    readonly property var current: r.get ? r.get() : knob ? Style[r.name] : undefined
+    readonly property bool wide: r.kind === "baritems" || r.kind === "cctiles" || r.kind === "custom" || r.kind === "defaultapp"
 
     function change(v) {
-        Settings.set(r.name, v);
+        if (r.set)
+            r.set(v);
+        else
+            Settings.set(r.name, v);
     }
 
     implicitHeight: r.kind === "custom" ? custom.implicitHeight : wide ? editor.implicitHeight : Math.max(r.kind === "wallpaper" ? 112 : 58, texts.implicitHeight + 24)
@@ -36,7 +49,7 @@ Item {
         id: editor
         active: row.wide && row.r.kind !== "custom"
         width: parent.width
-        sourceComponent: row.r.kind === "cctiles" ? tilesEditor : barEditor
+        sourceComponent: row.r.kind === "cctiles" ? tilesEditor : row.r.kind === "defaultapp" ? appPicker : barEditor
     }
     // A row of its own (kind "custom").
     Loader {
@@ -46,6 +59,7 @@ Item {
         source: active ? row.r.source : ""
         onLoaded: item.row = Qt.binding(() => row.r)
     }
+
     Component {
         id: barEditor
         BarItemsEditor {
@@ -60,12 +74,20 @@ Item {
             shown: row.r.shown !== false
         }
     }
+    // Default apps: one role, its app and the list to pick another.
+    Component {
+        id: appPicker
+        DefaultAppRow {
+            width: row.width
+            r: row.r
+        }
+    }
 
     Column {
         id: texts
         visible: !row.wide
         anchors.left: parent.left
-        anchors.leftMargin: 18
+        anchors.leftMargin: row.calm ? 16 : 18
         anchors.right: controls.left
         anchors.rightMargin: 16
         anchors.verticalCenter: parent.verticalCenter
@@ -80,7 +102,7 @@ Item {
         StyledText {
             width: parent.width
             // `status` (e.g. "Not found") replaces the description while it has something to say.
-            text: row.r.kind === "info" ? (row.r.text() || "…") : (row.r.status?.() || (row.r.desc ?? ""))
+            text: row.fixed ? "Set by the Dots look" : row.r.kind === "info" ? (row.r.text() || "…") : (row.r.status?.() || (row.r.desc ?? ""))
             visible: text !== ""
             role: "caption"
             color: Colors.textOnSurfaceVariant
@@ -92,8 +114,10 @@ Item {
     Row {
         id: controls
         visible: !row.wide
+        enabled: !row.fixed
+        opacity: row.fixed ? 0.35 : 1
         anchors.right: parent.right
-        anchors.rightMargin: 14
+        anchors.rightMargin: row.calm ? 16 : 14
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
 
@@ -151,12 +175,13 @@ Item {
         }
     }
 
+    // `get()` and `set(v)` (a choice that isn't one knob: a screen's scale).
     Component {
         id: choice
         Choice {
             choices: row.r.choices
-            value: row.current
-            onPicked: v => row.change(v)
+            value: row.r.get ? row.r.get() : row.current
+            onPicked: v => row.r.set ? row.r.set(v) : row.change(v)
         }
     }
 
@@ -217,14 +242,16 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 radius: height / 2
-                color: button.armed ? Colors.error : Colors.secondaryContainer
+                color: button.armed ? Colors.error
+                    : row.calm ? Style.alpha(Colors.textOnSurface, Style.fill(button.containsMouse, button.pressed))
+                    : Colors.secondaryContainer
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
 
                 Rectangle {
                     anchors.fill: parent
                     radius: parent.radius
                     color: Colors.textOnSurface
-                    opacity: button.pressed ? Style.pressTint : button.containsMouse ? Style.hoverTint : 0
+                    opacity: row.calm ? 0 : button.pressed ? Style.pressTint : button.containsMouse ? Style.hoverTint : 0
                     Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                 }
             }
@@ -234,7 +261,7 @@ Item {
                 anchors.centerIn: parent
                 text: button.armed ? "Press again" : row.r.button
                 role: "label"
-                color: button.armed ? Colors.textOnError : Colors.textOnSecondaryContainer
+                color: button.armed ? Colors.textOnError : row.calm ? Colors.textOnSurface : Colors.textOnSecondaryContainer
             }
         }
     }
@@ -249,7 +276,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 144
                 height: 90
-                radius: 14
+                radius: row.calm ? Style.radiusS : 14
                 color: Colors.surfaceContainerHigh
 
                 Image {

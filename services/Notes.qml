@@ -46,33 +46,14 @@ Singleton {
 
     // Open on a note (or the list), on a screen (by name; none: the focused one).
     function show(id, screenName) {
+        ensureLoaded();
         if (id !== undefined && id !== null)
             current = notes.some(n => n.id === id) ? id : "";
         unmap.stop();
-        if (mapped || screenName) {
-            if (!mapped)
-                screen = screenName;
-            open = true;
-            mapped = true;
-            return;
-        }
-        // Which screen has the focus (mango), then up.
-        focused.running = true;
-    }
-    Process {
-        id: focused
-        command: ["mmsg", "get", "all-monitors"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let name = "";
-                try {
-                    name = (JSON.parse(text).monitors ?? []).find(o => o.active)?.name ?? "";
-                } catch (e) {}
-                root.screen = Quickshell.screens.some(s => s.name === name) ? name : (Quickshell.screens[0]?.name ?? "");
-                root.open = true;
-                root.mapped = true;
-            }
-        }
+        if (!mapped)
+            screen = Monitors.panelScreen(screenName ?? "");
+        open = true;
+        mapped = true;
     }
     function close() {
         if (!open)
@@ -109,6 +90,7 @@ Singleton {
 
     // A new note at the top: its id.
     function add(kind) {
+        ensureLoaded();
         const k = ["text", "list", "ink"].includes(kind) ? kind : "text";
         const n = { id: newId("n"), kind: k, title: "", updated: Date.now() };
         if (k === "text")
@@ -270,7 +252,13 @@ Singleton {
         onLoaded: text => root.read(text)
         onSaved: ok => root.saved(ok)
     }
-    Component.onCompleted: store.load()
+    readonly property bool wantNotesNow: Style.desktopWidgets.includes("notes")
+    function ensureLoaded() {
+        if (!loaded)
+            store.load();
+    }
+    onWantNotesNowChanged: if (wantNotesNow) ensureLoaded()
+    Component.onCompleted: if (wantNotesNow) ensureLoaded()
 
     // Write what's waiting now (the tests; saved() says when it's done).
     function flush() {

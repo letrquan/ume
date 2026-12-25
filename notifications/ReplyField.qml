@@ -4,8 +4,12 @@ import qs.common
 // The answer field under a chat notification (inline reply):
 //   ( Reply to Minh…                        [➤] )
 // Enter or ➤ sends, Esc closes it. It takes the keyboard as it opens.
+// `calm` (set by the list's cards with Style.panelCalm): the grey field fill
+// of the scale, text 16 px in. The island's popup (IslandCard) leaves it off.
 Item {
     id: root
+
+    property bool calm: false
 
     property string hint: ""
 
@@ -21,9 +25,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: height / 2
-        color: Style.alpha(Colors.textOnSurface, 0.08)
+        color: Style.alpha(Colors.textOnSurface, root.calm ? Style.fillRest : 0.08)
         border.width: 1
-        border.color: input.activeFocus ? Colors.primary : Style.alpha(Colors.textOnSurface, 0.12)
+        border.color: input.activeFocus ? Colors.primary : Style.alpha(Colors.textOnSurface, root.calm ? Style.fillHover : 0.12)
 
         Behavior on border.color { ColorAnimation { duration: Motion.fast } }
     }
@@ -38,7 +42,7 @@ Item {
     TextInput {
         id: input
         anchors.left: parent.left
-        anchors.leftMargin: 14
+        anchors.leftMargin: root.calm ? 16 : 14
         anchors.right: send.left
         anchors.rightMargin: 6
         anchors.verticalCenter: parent.verticalCenter

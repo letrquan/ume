@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.common
 import qs.services
+import "../services/openwith.js" as OpenWith
 
 // What the dock shows and does: pinned apps first, then apps with open
 // windows that aren't pinned. Pins are kept in
@@ -124,6 +125,31 @@ Singleton {
             Quickshell.execDetached(["xdg-terminal-exec"].concat(action.command));
         else
             action.execute();
+    }
+
+    // Files dropped on the icon (Style.dockDrop): open them with the app, if
+    // its desktop entry says it takes files (%f %F %u %U in its Exec line,
+    // services/openwith.js). urls: drop.urls as text. True if it started.
+    function canOpenFiles(entry) {
+        return !!entry && OpenWith.fileCode(entry.execString) !== "";
+    }
+    function openFiles(item, urls) {
+        const entry = item?.entry;
+        if (!canOpenFiles(entry))
+            return false;
+        const cmds = OpenWith.commands(entry.execString, OpenWith.files(urls));
+        if (cmds.length === 0) {
+            console.log("dock:", entry.id, "can't open", JSON.stringify(urls));
+            return false;
+        }
+        for (const c of cmds) {
+            const cmd = entry.runInTerminal ? ["xdg-terminal-exec"].concat(c) : c;
+            if (dryRun)
+                console.log("dock (dry run): open with", entry.id, JSON.stringify(cmd));
+            else
+                Quickshell.execDetached({ command: cmd, workingDirectory: entry.workingDirectory });
+        }
+        return true;
     }
 
     function closeAll(item) {

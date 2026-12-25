@@ -253,13 +253,23 @@ Singleton {
         rebuild();
     }
 
+    property bool cacheDirEnsured: false
+    function ensureCacheDir() {
+        if (cacheDirEnsured || !enabled)
+            return;
+        cacheDirEnsured = true;
+        const dir = cachePath.substring(0, cachePath.lastIndexOf("/"));
+        if (dir !== "")
+            Quickshell.execDetached(["mkdir", "-p", dir]);
+    }
     function save() {
+        ensureCacheDir();
         cache.setText(JSON.stringify({ version: 1, calendars: calendars.filter(c => c !== null) }));
     }
 
     FileView {
         id: cache
-        path: root.cachePath
+        path: root.enabled ? root.cachePath : ""
         atomicWrites: true
         printErrors: false
 
@@ -282,8 +292,6 @@ Singleton {
         }
     }
 
-    Component.onCompleted: {
-        const dir = cachePath.substring(0, cachePath.lastIndexOf("/"));
-        Quickshell.execDetached(["mkdir", "-p", dir]);
-    }
+    onEnabledChanged: if (enabled) ensureCacheDir()
+    Component.onCompleted: if (enabled) ensureCacheDir()
 }

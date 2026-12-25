@@ -58,6 +58,8 @@ Singleton {
         if (mapped && where !== island)
             mapped = false;
         island = where;
+        // (Style.motionFromSource: an open card turns into this one, MorphSwap.)
+        MorphSwap.begin();
         if (island === "right")
             ControlState.close();
         if (island === "center") {
@@ -73,6 +75,7 @@ Singleton {
         open = true;
         screen = Monitors.panelScreen(want, mapped ? screen : "");
         mapped = true;
+        MorphSwap.end();
     }
 
     function close() {

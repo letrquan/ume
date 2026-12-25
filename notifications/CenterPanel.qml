@@ -6,24 +6,48 @@ import qs.services
 // The list of all notifications (opened by the bell): a header with
 // do-not-disturb and clear-all, then the cards, newest first, one card per
 // app (NotifGroup: click it for the rest).
+// Style.panelCalm: the panel's corners radiusPanel (the cards' follow), a
+// grey count, the accent only on Silent while it's on.
+// Style.notifFling: a card thrown away (Fling.qml), the rows below move up
+// one after the other on springs.
 Item {
     id: root
 
     property real maxHeight: 700
+    readonly property bool calm: Style.panelCalm
+    readonly property int panelRadius: calm ? Style.radiusPanel : Style.notifRadius + 4
 
     implicitWidth: Style.notifWidth + 24
     implicitHeight: Math.min(maxHeight, header.height + 12 + body.height + 12)
 
+    // The glass's own place, in the panel (the whole panel; turning in from
+    // the control center, NotifCenter carries it from that card's shape),
+    // and how much of the list shows.
+    property rect frame: Qt.rect(0, 0, width, height)
+    property real frameRadius: panelRadius
+    property real contentOpacity: 1
+    readonly property color ownGlassColor: Style.pane(Style.islandOpacity)
+    property color frameColor: ownGlassColor
+    readonly property color glassColor: glass.color
+
     // mango doesn't blur this window (it can't fade its blur): the frost
     // is the shell's own, so it comes and goes with the panel.
     WallpaperFrost {
-        anchors.fill: parent
-        at: Qt.point(root.x, root.y)
-        radius: Style.notifRadius + 4
+        x: root.frame.x
+        y: root.frame.y
+        width: root.frame.width
+        height: root.frame.height
+        at: Qt.point(root.x + root.frame.x, root.y + root.frame.y)
+        radius: root.frameRadius
     }
     Glass {
-        anchors.fill: parent
-        radius: Style.notifRadius + 4
+        id: glass
+        x: root.frame.x
+        y: root.frame.y
+        width: root.frame.width
+        height: root.frame.height
+        radius: root.frameRadius
+        color: root.frameColor
     }
 
     // Clicks on the panel stay on the panel (right-clicks too: they open a
@@ -39,6 +63,11 @@ Item {
         y: 12
         width: parent.width - 24
         height: 32
+        opacity: root.contentOpacity
+        Behavior on opacity {
+            enabled: root.opacity > 0.01
+            NumberAnimation { duration: root.contentOpacity > 0 ? Motion.contentIn : Motion.contentOut; easing.type: Easing.BezierSpline; easing.bezierCurve: root.contentOpacity > 0 ? Motion.emphasizedDecel : Motion.emphasizedAccel }
+        }
 
         Row {
             anchors.left: parent.left
@@ -58,14 +87,14 @@ Item {
                 width: Math.max(height, count.implicitWidth + 12)
                 height: 20
                 radius: 10
-                color: Colors.secondaryContainer
+                color: root.calm ? Style.alpha(Colors.textOnSurface, Style.fillHover) : Colors.secondaryContainer
 
                 StyledText {
                     id: count
                     anchors.centerIn: parent
                     text: Notifs.list.length
                     role: "micro"
-                    color: Colors.textOnSecondaryContainer
+                    color: root.calm ? Colors.textOnSurfaceVariant : Colors.textOnSecondaryContainer
                 }
             }
         }
@@ -98,7 +127,7 @@ Item {
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
                         name: "do_not_disturb_on"
-                        size: 18
+                        size: root.calm ? Style.iconS : 18
                         fill: Notifs.dnd ? 1 : 0
                         color: Notifs.dnd ? Colors.textOnPrimary : Colors.textOnSurface
                     }
@@ -126,12 +155,48 @@ Item {
         }
     }
 
+    // Style.notifFling: the panel gets shorter only after the cards have
+    // moved up (a moment later, on a spring), so it never cuts off the last
+    // one on its way; it grows at once, as before.
+    readonly property real bodyHeight: Notifs.list.length > 0 ? Math.min(list.contentHeight, root.maxHeight - header.height - 32) : empty.height
+    SpringValue {
+        id: bodySpring
+        k: Motion.settleK
+        c: Motion.settleC
+        epsilon: 0.1
+    }
+    Timer {
+        id: shrinkLater
+        interval: Motion.flingStagger * 3
+        onTriggered: bodySpring.to(root.bodyHeight)
+    }
+    onBodyHeightChanged: {
+        if (!Style.notifFling) {
+            bodySpring.set(bodyHeight);
+            return;
+        }
+        if (bodyHeight >= bodySpring.value) {
+            shrinkLater.stop();
+            bodySpring.set(bodyHeight);
+        } else if (!shrinkLater.running && !bodySpring.running) {
+            shrinkLater.restart();
+        } else if (bodySpring.running) {
+            bodySpring.to(bodyHeight);
+        }
+    }
+    Component.onCompleted: bodySpring.set(bodyHeight)
+
     Item {
         id: body
         x: 12
         y: header.y + header.height + 8
         width: parent.width - 24
-        height: Notifs.list.length > 0 ? Math.min(list.contentHeight, root.maxHeight - header.height - 32) : empty.height
+        opacity: root.contentOpacity
+        Behavior on opacity {
+            enabled: root.opacity > 0.01
+            NumberAnimation { duration: root.contentOpacity > 0 ? Motion.contentIn : Motion.contentOut; easing.type: Easing.BezierSpline; easing.bezierCurve: root.contentOpacity > 0 ? Motion.emphasizedDecel : Motion.emphasizedAccel }
+        }
+        height: Style.notifFling ? bodySpring.value : root.bodyHeight
 
         ListView {
             id: list
@@ -157,8 +222,24 @@ Item {
             remove: Transition {
                 NumberAnimation { property: "opacity"; to: 0; duration: Motion.fast }
             }
-            displaced: Transition {
+            displaced: Style.notifFling ? springDisplaced : curveDisplaced
+            readonly property Transition curveDisplaced: Transition {
                 NumberAnimation { property: "y"; duration: Motion.normal; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.defaultSpatial }
+                NumberAnimation { property: "opacity"; to: 1; duration: Motion.fast }
+            }
+            // Style.notifFling: each row below moves on a spring of its own
+            // (NotifGroup's FlipY), Motion.flingStagger ms after the one
+            // above. The y animation of 0 ms only keeps the row at its old
+            // place until the script has seen it there.
+            readonly property Transition springDisplaced: Transition {
+                id: springT
+                SequentialAnimation {
+                    ScriptAction {
+                        script: springT.ViewTransition.item.flip.from(
+                            Motion.flingStagger * Math.max(0, springT.ViewTransition.index - (springT.ViewTransition.targetIndexes[0] ?? 0)))
+                    }
+                    NumberAnimation { property: "y"; duration: 0 }
+                }
                 NumberAnimation { property: "opacity"; to: 1; duration: Motion.fast }
             }
         }

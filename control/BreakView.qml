@@ -29,7 +29,7 @@ Item {
     Glass {
         anchors.fill: parent
         radius: Style.radiusDialog
-        color: Style.alpha(Colors.surfaceContainer, Style.ccOpacity)
+        color: Style.pane(Style.ccOpacity)
     }
 
     Column {

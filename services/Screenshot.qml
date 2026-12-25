@@ -865,5 +865,12 @@ Singleton {
         }
     }
 
-    Component.onCompleted: Quickshell.execDetached(["mkdir", "-p", dir])
+    property bool dirEnsured: false
+    function ensureDir() {
+        if (dirEnsured || dir === "")
+            return;
+        dirEnsured = true;
+        Quickshell.execDetached(["mkdir", "-p", dir]);
+    }
+    onActiveChanged: if (active) ensureDir()
 }

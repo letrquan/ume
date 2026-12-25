@@ -204,7 +204,8 @@ Singleton {
             required property var modelData
             path: modelData.path
             printErrors: false
-            blockAllReads: true     // sysfs: tiny, read right away
+            preload: false          // sysfs: tiny, read right here by text()
+            blockAllReads: true
         }
     }
 

@@ -67,7 +67,7 @@ Item {
         color: Style.dockDark && Style.barIslandCards ? Style.alpha(Colors.surfaceContainerLowest, Style.barIslandCardOpacity)
             : Style.alpha(Colors.surfaceContainer, 0.92)
         rimScale: Style.dockDark && Style.barIslandCards ? 0 : 1
-        border.color: Style.dockDark && Style.barIslandCards ? Style.alpha(Style.islandBorder, Math.min(Style.islandBorder.a, 0.06))
+        border.color: Style.dots ? Style.paneBorder : Style.dockDark && Style.barIslandCards ? Style.alpha(Style.islandBorder, Math.min(Style.islandBorder.a, 0.06))
             : liquid ? Style.glassBorder : Style.islandBorder
     }
 

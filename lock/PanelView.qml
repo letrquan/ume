@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import qs.common
+import "../common/wallplate.js" as WallPlate
 
 // The "Panel" lock screen (Settings → Lock screen → Style), in the shell's
 // own language: the wallpaper's colors (Colors), the islands' glass, Google
@@ -33,6 +34,20 @@ Item {
     property alias powerOpen: powerIsland.open
     property date lockedAt: new Date()
     property date now: new Date()
+    // No password for a moment (lock.qml's grace, after the idle lock): a
+    // line under the time says so (0 / 0: none, nothing changes).
+    property int graceSeconds: 0
+    property real graceEnds: 0              // ms since 1970
+    // The unlock morph (Style.unlockMorph): leaving, the time flies to the
+    // bar (LockView's UnlockFlight, a picture of timeItem) while the panel
+    // fades where it is and the blur clears quicker.
+    property bool morphing: false
+    readonly property Item timeItem: clock.timeItem
+    // Workspace depth: where the desktop has the picture (lock.qml), so it
+    // doesn't move as the lock comes and goes; null: centred.
+    property var wallpaperPan: null
+    readonly property var plate: WallPlate.plate(wallpaperPan, Colors.wallpaper, width, height,
+        wall.implicitWidth, wall.implicitHeight)
 
     // shown → the opening; leaving → the unlock animation.
     property bool shown: false
@@ -67,7 +82,10 @@ Item {
     onLeavingChanged: {
         if (leaving) {
             enterAnim.stop();
-            exitAnim.start();
+            if (morphing)
+                morphExit.start();
+            else
+                exitAnim.start();
         }
     }
 
@@ -108,12 +126,14 @@ Item {
             anchors.fill: parent
             scale: 1.0 + 0.06 * root.presence
             Behavior on scale {
-                NumberAnimation { duration: 1200; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasizedDecel }
+                NumberAnimation { duration: root.morphing ? 480 : 1200; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasizedDecel }
             }
 
             Image {
                 id: wall
-                anchors.fill: parent
+                x: root.plate ? root.plate.x : 0
+                width: root.plate ? root.plate.width : parent.width
+                height: parent.height
                 source: Colors.wallpaper !== "" ? "file://" + Colors.wallpaper : ""
                 sourceSize: Qt.size(root.width, root.height)
                 fillMode: Image.PreserveAspectCrop
@@ -122,7 +142,9 @@ Item {
                 visible: false
             }
             MultiEffect {
-                anchors.fill: parent
+                x: wall.x
+                width: wall.width
+                height: parent.height
                 source: wall
                 autoPaddingEnabled: false
                 blurEnabled: true
@@ -131,10 +153,10 @@ Item {
                 brightness: -0.1 * root.presence
                 saturation: root.presence * 0.15
                 Behavior on blur {
-                    NumberAnimation { duration: 800; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasizedDecel }
+                    NumberAnimation { duration: root.morphing ? 420 : 800; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasizedDecel }
                 }
                 Behavior on brightness {
-                    NumberAnimation { duration: 800 }
+                    NumberAnimation { duration: root.morphing ? 420 : 800 }
                 }
             }
         }
@@ -143,7 +165,7 @@ Item {
             anchors.fill: parent
             opacity: root.presence
             Behavior on opacity {
-                NumberAnimation { duration: 600 }
+                NumberAnimation { duration: root.morphing ? 380 : 600 }
             }
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Style.alpha(Colors.scrim, 0.3) }
@@ -259,11 +281,22 @@ Item {
                     size: Math.min(156, root.panelH * 0.23)
                 }
 
+                // While the lock unlocks without a password: how long for.
+                GraceNote {
+                    id: graceNote
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.top: clock.bottom
+                    anchors.topMargin: 10
+                    seconds: root.graceSeconds
+                    ends: root.graceEnds
+                    color: Colors.textOnSurfaceVariant
+                }
+
                 // What came in while locked (apps and counts, never the text).
                 AwayNotifs {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: clock.bottom
-                    anchors.topMargin: 10
+                    anchors.topMargin: 10 + graceNote.shownAmount * (graceNote.height + 12)
                     lockedAt: root.lockedAt
                     textColor: Colors.textOnSurface
                     dimColor: Colors.textOnSurfaceVariant
@@ -406,6 +439,14 @@ Item {
                 root.focusField();
             }
         }
+    }
+
+    // Unlocking with the morph: the panel fades where it is (the time is
+    // already on its way to the bar).
+    ParallelAnimation {
+        id: morphExit
+        NumberAnimation { target: panel; property: "opacity"; to: 0; duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasizedAccel }
+        NumberAnimation { target: content; property: "scale"; to: 0.97; duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasizedAccel }
     }
 
     // Unlocking: the panel closes back into the lock square and fades.

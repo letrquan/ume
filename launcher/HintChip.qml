@@ -10,13 +10,16 @@ Rectangle {
     property string label: ""
     property string icon: ""
     property bool clickable: true
+    // Style.launcherCalm: a line of hints, not chips (no fill until hovered,
+    // no icon, no accent).
+    property bool quiet: false
 
     signal picked()
 
     width: line.implicitWidth + 16
     height: 28
     radius: 14
-    color: Style.alpha(Colors.textOnSurface, area.containsMouse && clickable ? 0.12 : 0.06)
+    color: Style.alpha(Colors.textOnSurface, area.containsMouse && clickable ? (quiet ? Style.fillHover : 0.12) : quiet ? 0 : 0.06)
     Behavior on color { ColorAnimation { duration: Motion.fast } }
 
     Row {
@@ -27,11 +30,11 @@ Rectangle {
         // The sign, like a key.
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(18, signText.implicitWidth + 8)
+            width: Style.dots ? signText.implicitWidth : Math.max(18, signText.implicitWidth + 8)
             height: 18
             radius: 5
             color: "transparent"
-            border.width: 1
+            border.width: Style.dots ? 0 : 1
             border.color: Style.alpha(Colors.textOnSurface, 0.22)
 
             StyledText {
@@ -39,11 +42,12 @@ Rectangle {
                 anchors.centerIn: parent
                 text: root.sign
                 role: "micro"
-                color: Colors.primary
+                color: Style.dots ? Colors.textOnSurface : root.quiet ? Colors.textOnSurfaceVariant : Colors.primary
             }
         }
         Icon {
             anchors.verticalCenter: parent.verticalCenter
+            visible: !root.quiet
             name: root.icon
             size: 15
             color: Colors.textOnSurfaceVariant

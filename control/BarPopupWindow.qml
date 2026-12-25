@@ -35,7 +35,7 @@ PanelWindow {
     WlrLayershell.namespace: "mine-barpopup"
     WlrLayershell.layer: WlrLayer.Overlay
     // (The password dialog, when Open needs one, comes after this closed.)
-    WlrLayershell.keyboardFocus: BarPopupState.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (BarPopupState.open && !card.deferKeys) || card.keepKeys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // While open the whole screen takes clicks (outside = close); while
     // shrinking back, clicks already go to your windows.
@@ -57,6 +57,7 @@ PanelWindow {
     }
 
     BarPopupCard {
+        id: card
         anchors.fill: parent
         from: BarPopupState.from
         open: root.ready && BarPopupState.open

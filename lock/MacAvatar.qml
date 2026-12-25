@@ -1,5 +1,7 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell.Widgets
+import qs.common
 
 // Your picture (~/.face) in a plain circle, like a Mac's login picture.
 // Without one: the first letter of your name on a frosted-white circle.
@@ -30,6 +32,9 @@ Item {
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: false
+            // The dots look: in greys.
+            layer.enabled: Style.dots
+            layer.effect: MultiEffect { saturation: -1 }
         }
     }
 }

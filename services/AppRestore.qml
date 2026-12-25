@@ -542,7 +542,7 @@ Singleton {
         if (watching)
             MangoClients.keep(1);
         const dir = statePath.substring(0, statePath.lastIndexOf("/"));
-        if (dir !== "")
+        if (dir !== "" && dir !== Settings.stateDir)
             Quickshell.execDetached(["mkdir", "-p", dir]);
         if (mangoPid === "" || runDir === "")
             verdict = "none";

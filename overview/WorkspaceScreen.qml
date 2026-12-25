@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Widgets
 import qs.common
 import qs.services
+import "../common/depth.js" as Depth
 
 // One workspace in the overview: a small copy of the screen, with the
 // wallpaper (a little darker) and its windows where they really are, its
@@ -150,9 +151,17 @@ Item {
 
             Image {
                 id: wall
-                anchors.fill: parent
+                // With workspace depth (Style.workspaceDepth): where the
+                // picture rests on this workspace, as the real one does
+                // (wallpaper/depth.js), so the zoom in and out of the
+                // overview meets it exactly.
+                readonly property real room: Style.workspaceDepth
+                    ? Depth.room(root.screenWidth, root.screenHeight, implicitWidth, implicitHeight, Style.workspaceDepthTravel) : 0
+                x: -room + room * Depth.pan(root.tag, Style.workspacesShown)
+                width: root.screenWidth + 2 * room
+                height: root.screenHeight
                 visible: false
-                source: Colors.wallpaper !== "" ? "file://" + Colors.wallpaper : ""
+                source: Colors.wallpaper !== "" && !Style.dots ? "file://" + Colors.wallpaper : ""
                 // One decode, shared by every workspace (same size: the
                 // pixmap cache hands out the same picture).
                 sourceSize: Qt.size(root.screenWidth, root.screenHeight)
@@ -162,10 +171,15 @@ Item {
                 mipmap: true
             }
             RoundedTexture {
-                anchors.fill: parent
+                x: wall.x
+                width: wall.width
+                height: wall.height
                 visible: wall.status === Image.Ready
                 source: wall
-                radius: screenCopy.radius
+                // Rounded at the screen's corners (it can be wider).
+                radius: wall.room > 0 ? 0 : screenCopy.radius
+                clipRect: wall.room > 0 ? Qt.rect(-x, 0, root.screenWidth, root.screenHeight) : Qt.rect(-1e6, -1e6, 2e6, 2e6)
+                clipRadius: screenCopy.radius
             }
             // A little darker (not while it's the whole screen: then it looks
             // just like your desktop).
@@ -174,6 +188,16 @@ Item {
                 radius: screenCopy.radius
                 color: "black"
                 opacity: (root.isNew ? 0.4 : 0.14) * root.ht
+                visible: !Style.dots
+            }
+            // The dots look: its desktop's ground (rounded: only the grid
+            // is drawn, over the card's own black).
+            Loader {
+                anchors.fill: parent
+                active: Style.dots
+                sourceComponent: DotGround {
+                    radius: screenCopy.radius
+                }
             }
 
             Repeater {
@@ -212,7 +236,7 @@ Item {
         Column {
             anchors.centerIn: parent
             spacing: 6
-            visible: root.isNew || root.windowIds.length === 0
+            visible: (root.isNew || root.windowIds.length === 0) && !(Style.dots && root.isNew)
             opacity: root.ht
 
             Icon {
@@ -231,6 +255,24 @@ Item {
                 role: "label"
                 color: "white"
                 opacity: root.isNew ? 0.85 : 0.55
+            }
+        }
+
+        // Dots: one round button, like everywhere.
+        Rectangle {
+            visible: Style.dots && root.isNew
+            anchors.centerIn: parent
+            width: 64
+            height: 64
+            radius: 32
+            opacity: root.ht
+            color: root.hovered || root.selected ? Colors.primary : Style.dotButton
+            Behavior on color { ColorAnimation { duration: Motion.fast } }
+            Icon {
+                anchors.centerIn: parent
+                name: "add"
+                size: 30
+                color: root.hovered || root.selected ? Colors.textOnPrimary : Colors.textOnSurface
             }
         }
 
@@ -263,7 +305,7 @@ Item {
         color: "transparent"
         opacity: root.ht
         border.width: 1
-        border.color: Style.alpha("white", root.hovered ? 0.3 : 0.14)
+        border.color: Style.dots ? Colors.outlineVariant : Style.alpha("white", root.hovered ? 0.3 : 0.14)
     }
 
     // The number, in a glass chip.
@@ -273,6 +315,7 @@ Item {
         width: Math.max(height, label.implicitWidth + 18)
         height: 26
         radius: 13
+        visible: !(Style.dots && root.isNew)
         opacity: root.ht
         color: root.current ? Colors.primary : Style.alpha(Colors.surfaceContainerHighest, 0.85)
         border.width: root.current ? 0 : 1

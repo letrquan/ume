@@ -125,7 +125,7 @@ Item {
         id: glass
         anchors.fill: parent
         radius: 22
-        color: Style.alpha(Colors.surfaceContainer, 0.78)
+        color: Style.pane(0.78)
     }
 
     // ---- What's in it -----------------------------------------------------------------------

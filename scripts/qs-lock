@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Lock the screen with my shell's lock screen
+# (~/.config/quickshell/mine/lock.qml, its look in mine/lock/; Settings →
+# Lock screen). Returns once the compositor has confirmed the lock (4.5 s
+# at most). The lock runs under scripts/lock-keeper.sh (next to lock.qml),
+# which starts it again at once if it crashes or is killed before you
+# unlock, and falls back to hyprlock when it can't come up, so the session
+# is never left unlocked, nor locked with nothing to type into. Without the
+# keeper (an older shell): lock.qml straight away, hyprlock after 4 s.
+#
+# The copy that runs is ~/.local/bin/qs-lock; this one is kept with the
+# shell (scripts/qs-lock) and copied there at deploy.
+#
+#   qs-lock              lock (the key bind, the power menu, before sleep…)
+#   qs-lock --grace N    only the idle timer (services/Idle.qml): for the
+#                        first N s (1-60) any key, click or touch unlocks
+#                        without the password (Settings → Lock screen →
+#                        Ask for the password after). Handed to lock.qml in a
+#                        file it reads once and deletes, with a random id it
+#                        must also find in its environment: a lock started
+#                        any other way, or one Quickshell restarts after a
+#                        crash, finds no file and asks for the password.
+#
+# MINE_LOCK_QML: another lock file (tests).
+set -u
+
+# My shell runs with Quickshell's crash handler off (its keeper,
+# scripts/shell-keeper.sh, restarts it instead) and the lock screens it
+# starts would inherit that. Under lock-keeper.sh the lock has it off too
+# (the keeper brings it back); without one, the lock keeps Quickshell's.
+unset QS_DISABLE_CRASH_HANDLER
+# Only this script hands out a grace, never whoever started it.
+unset MINE_LOCK_GRACE_ID
+
+lock_qml="${MINE_LOCK_QML:-$HOME/.config/quickshell/mine/lock.qml}"
+old_lock="$HOME/.config/quickshell/lock/shell.qml"    # the lock before 2026-10-15
+run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+marker="$run/qs-lock.secure"
+grace_file="$run/qs-lock.grace"
+keeper="$(dirname "$lock_qml")/scripts/lock-keeper.sh"
+
+grace=0
+if [ "${1:-}" = --grace ]; then
+    case "${2:-}" in
+        [1-9] | [1-5][0-9] | 60) grace=$2 ;;
+    esac
+fi
+
+# `qs list` prints "No running instances ..." (plus a hint line) when none run.
+running() {
+    ! qs list "$@" 2>&1 | grep -q 'No running instances'
+}
+
+# A keeper is keeping a lock up (maybe just starting it again after a crash).
+keeping() {
+    local p
+    p=$(cat "$run/qs-lock.keeper" 2>/dev/null) || return 1
+    case $p in '' | *[!0-9]*) return 1 ;; esac
+    tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null | grep -q 'lock-keeper\.sh'
+}
+
+if keeping || running -p "$lock_qml" || { [ -e "$old_lock" ] && running -c lock; }; then
+    exit 0      # already locked: a lock that is up never gets a grace
+fi
+
+rm -f "$marker" "$grace_file"
+# The shell's unlock morph (Style.unlockMorph; its file is there only then):
+# the bar folds into its clock before the lock covers the screen.
+morph="$run/mine-unlock-morph"
+[ -f "$morph" ] && printf 'locking %s\n' "$(date +%s%3N)" >"$morph"
+id=""
+if [ -e "$lock_qml" ] && [ "$grace" -gt 0 ]; then
+    id=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+    if [ ${#id} -ne 32 ] || ! (umask 077 && printf '%s %s %s\n' "$id" "$grace" "$(date +%s%3N)" >"$grace_file.new" \
+        && mv -f "$grace_file.new" "$grace_file"); then
+        rm -f "$grace_file.new" "$grace_file"
+        id=""
+    fi
+fi
+if [ -e "$lock_qml" ] && [ -r "$keeper" ]; then
+    setsid -f bash "$keeper" "$lock_qml" "$id" </dev/null >/dev/null 2>&1
+    # The keeper falls back to hyprlock by itself.
+    for _ in $(seq 45); do
+        [ -e "$marker" ] && exit 0
+        sleep 0.1
+    done
+    echo "qs-lock: the lock did not confirm within 4.5 s (the keeper goes on)" >&2
+    exit 1
+elif [ -e "$lock_qml" ]; then
+    if [ -n "$id" ]; then
+        MINE_LOCK_GRACE_ID=$id qs -n -d -p "$lock_qml" >/dev/null 2>&1
+    else
+        qs -n -d -p "$lock_qml" >/dev/null 2>&1
+    fi
+elif [ -e "$old_lock" ]; then
+    qs -n -d -c lock >/dev/null 2>&1
+fi
+
+for _ in $(seq 40); do
+    [ -e "$marker" ] && exit 0
+    sleep 0.1
+done
+
+rm -f "$grace_file"
+echo "qs-lock: the Quickshell lock did not confirm, using hyprlock" >&2
+exec hyprlock --grace 0 --immediate-render

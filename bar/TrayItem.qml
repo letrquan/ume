@@ -16,11 +16,11 @@ MouseArea {
 
     required property SystemTrayItem modelData
     // fcitx5's item, and it says which language is on.
-    readonly property bool isIme: modelData === OsdState.imeItem && OsdState.imeCode !== ""
+    readonly property bool isIme: modelData === OsdState.imeItem && OsdState.fcitxCode !== ""
 
     // Its tip on the bar (common/Tooltips.qml): the app's own tooltip, else
     // its name; for the typing language, which one and how to switch.
-    readonly property string tip: isIme ? (OsdState.imeCode === "VI" ? "Tiếng Việt" : "English")
+    readonly property string tip: isIme ? (OsdState.fcitxCode === "VI" ? "Tiếng Việt" : "English")
         : (modelData.tooltipTitle || modelData.title || modelData.id || "")
     readonly property string tipDetail: isIme ? "Click: switch · right-click: menu"
         : Tooltips.source === root ? root.plain(modelData.tooltipDescription ?? "") : ""
@@ -55,15 +55,35 @@ MouseArea {
     // Open the menu centered under the icon, just below the bar. It's only
     // created while open.
     function openMenu() {
+        // Its menu is open (or this press just closed it): this click only
+        // closes it. Any other shell menu closes first (services/MenuState).
+        if (MenuState.owner === root || MenuState.justClosed(root, null)) {
+            closeMenu();
+            return;
+        }
+        MenuState.take(root, null);
         menu.active = true;
         const win = root.QsWindow.window;
         const r = win.itemRect(root);
         const popup = menu.item;
+        // Size the window before it is shown, never while open (TrayMenu).
+        // The compositor centers it under the icon and slides it back onto
+        // the screen near the edges; the card follows the icon inside it.
+        const center = r.x + r.width / 2;
+        const left = Math.max(0, Math.min(center - popup.frameWidth / 2, win.width - popup.frameWidth));
+        popup.cardCenter = center - left;
+        popup.frameHeight = Math.min(720, (win.screen?.height ?? 900) - win.height - 16);
         popup.anchor.rect.x = r.x;
         popup.anchor.rect.y = 0;
         popup.anchor.rect.width = r.width;
         popup.anchor.rect.height = win.height + 4;
         popup.visible = true;
+    }
+    function closeMenu() {
+        if (menu.item)
+            menu.item.visible = false;
+        menu.active = false;
+        MenuState.release(root);
     }
     onWheel: wheel => modelData.scroll(wheel.angleDelta.y || wheel.angleDelta.x, wheel.angleDelta.y === 0)
 
@@ -87,7 +107,7 @@ MouseArea {
         id: ime
         anchors.centerIn: parent
         visible: root.isIme
-        code: OsdState.imeCode
+        code: OsdState.fcitxCode
         scale: root.pressed ? 0.85 : root.containsMouse ? 1.08 : 1
 
         Behavior on scale {
@@ -108,7 +128,7 @@ MouseArea {
             anchor.window: root.QsWindow.window
             anchor.edges: Edges.Bottom
             anchor.gravity: Edges.Bottom
-            onDismissed: menu.active = false
+            onDismissed: root.closeMenu()
         }
     }
 }

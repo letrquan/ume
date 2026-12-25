@@ -17,7 +17,9 @@ import Quickshell
 Singleton {
     id: root
 
-    readonly property string source: Colors.wallpaper !== "" ? "file://" + Colors.wallpaper : ""
+    // The dots look never blurs the wallpaper behind panels (Backdrop and
+    // WallpaperFrost both skip it), so don't decode or pin a copy then.
+    readonly property string source: !Style.dots && Colors.wallpaper !== "" ? "file://" + Colors.wallpaper : ""
     // Fixed, not the window's: a window is 0 wide on its first frame.
     readonly property size size: Qt.size(Style.backdropDecodeWidth, 0)
     readonly property bool ready: keeper.status === Image.Ready

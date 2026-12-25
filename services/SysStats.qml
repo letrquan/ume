@@ -20,13 +20,20 @@ Singleton {
     // ---- Who wants what ------------------------------------------------------------
     // { cpu: 1, memory: 2, ... }: shown items per kind (one per screen).
     property var users: ({})
+    // How many of them want every Style.statsInterval; the dots desktop's
+    // rings are fine with a look every 5 s (`slow`).
+    property int quick: 0
 
-    function hold(kind) {
+    function hold(kind, slow = false) {
+        if (!slow)
+            quick++;
         const next = Object.assign({}, users);
         next[kind] = (next[kind] ?? 0) + 1;
         users = next;
     }
-    function release(kind) {
+    function release(kind, slow = false) {
+        if (!slow)
+            quick--;
         const next = Object.assign({}, users);
         next[kind] = Math.max(0, (next[kind] ?? 0) - 1);
         users = next;
@@ -149,10 +156,14 @@ Singleton {
 
     // ---- Click: a task manager -----------------------------------------------------
     // Style.statsClickCommand, or the first of btop / htop (in the terminal),
-    // Resources, GNOME System Monitor that is installed.
+    // Resources, GNOME System Monitor that is installed. Discovered lazily
+    // when the System popup first opens (or on click) instead of at startup.
     property string monitorCommand: ""
+    property bool monitorProbed: false
+    property bool openAfterProbe: false
     Process {
-        running: true
+        id: monitorFinder
+        running: root.detailOn && !root.monitorProbed && Style.statsClickCommand === ""
         command: ["sh", "-c", 't="${TERMINAL:-foot}"; '
             + 'if command -v btop >/dev/null; then echo "$t -e btop"; '
             + 'elif command -v htop >/dev/null; then echo "$t -e htop"; '
@@ -160,13 +171,30 @@ Singleton {
             + 'elif command -v gnome-system-monitor >/dev/null; then echo gnome-system-monitor; '
             + 'elif command -v missioncenter >/dev/null; then echo missioncenter; fi']
         stdout: StdioCollector {
-            onStreamFinished: root.monitorCommand = text.trim()
+            onStreamFinished: {
+                root.monitorCommand = text.trim();
+                root.monitorProbed = true;
+                if (root.openAfterProbe) {
+                    root.openAfterProbe = false;
+                    if (root.monitorCommand !== "")
+                        Quickshell.execDetached(["sh", "-c", root.monitorCommand]);
+                }
+            }
         }
     }
     function openMonitor() {
-        const cmd = Style.statsClickCommand !== "" ? Style.statsClickCommand : monitorCommand;
-        if (cmd !== "")
-            Quickshell.execDetached(["sh", "-c", cmd]);
+        if (Style.statsClickCommand !== "") {
+            Quickshell.execDetached(["sh", "-c", Style.statsClickCommand]);
+            return;
+        }
+        if (monitorProbed) {
+            if (monitorCommand !== "")
+                Quickshell.execDetached(["sh", "-c", monitorCommand]);
+            return;
+        }
+        openAfterProbe = true;
+        if (!monitorFinder.running)
+            monitorFinder.running = true;
     }
 
     // ---- Reading -----------------------------------------------------------------------
@@ -174,22 +202,27 @@ Singleton {
     // nothing); it's read once when it opens, then on every tick.
     Timer {
         running: root.cpuOn || root.memoryOn || root.tempOn || root.netOn
-        interval: root.detailOn ? Math.max(250, Style.sysmonInterval) : Math.max(500, Style.statsInterval)
+        interval: root.detailOn ? Math.max(250, Style.sysmonInterval)
+                : Math.max(root.quick > 0 ? 500 : 5000, Style.statsInterval)
         repeat: true
         triggeredOnStart: true
         onTriggered: root.readAll()
     }
+    function readNow(file) {
+        file.reload();
+        file.text();
+    }
     function readAll() {
         if (cpuOn) {
-            statFile.reload();
-            loadFile.reload();
+            readNow(statFile);
+            readNow(loadFile);
         }
         if (memoryOn)
-            memFile.reload();
+            readNow(memFile);
         if (tempOn && tempFile.path !== "")
             tempFile.reload();
         if (netOn)
-            netFile.reload();
+            readNow(netFile);
         if (detailOn)
             cpuInfo.reload();
     }
@@ -199,9 +232,9 @@ Singleton {
         interval: 400
         onTriggered: {
             if (root.cpuOn)
-                statFile.reload();
+                root.readNow(statFile);
             if (root.netOn)
-                netFile.reload();
+                root.readNow(netFile);
         }
     }
     onCpuOnChanged: if (!cpuOn) { lastCpu = null; cpuReady = false; cpuHistory = []; }
@@ -214,11 +247,13 @@ Singleton {
         id: statFile
         path: root.cpuOn ? "/proc/stat" : ""
         printErrors: false
+        preload: false          // /proc: a little from memory, read right here (readNow)
+        blockAllReads: true
         onLoaded: {
-            const lines = text().split("\n");
+            const all = text();
             if (root.coreCount === 0)
-                root.coreCount = lines.filter(l => /^cpu\d/.test(l)).length;
-            const f = lines[0].trim().split(/\s+/).slice(1, 9).map(Number);
+                root.coreCount = all.split("\n").filter(l => /^cpu\d/.test(l)).length;
+            const f = all.slice(0, all.indexOf("\n")).trim().split(/\s+/).slice(1, 9).map(Number);
             const idle = f[3] + f[4];
             const total = f.reduce((a, b) => a + b, 0);
             const prev = root.lastCpu;
@@ -241,6 +276,8 @@ Singleton {
         id: loadFile
         path: root.cpuOn ? "/proc/loadavg" : ""
         printErrors: false
+        preload: false
+        blockAllReads: true
         onLoaded: root.load = text().split(" ")[0] ?? ""
     }
     // Clock speed (popup only).
@@ -264,6 +301,8 @@ Singleton {
         id: memFile
         path: root.memoryOn ? "/proc/meminfo" : ""
         printErrors: false
+        preload: false
+        blockAllReads: true
         onLoaded: {
             const kb = {};
             for (const line of text().split("\n")) {
@@ -316,6 +355,8 @@ Singleton {
         id: netFile
         path: root.netOn ? "/proc/net/dev" : ""
         printErrors: false
+        preload: false
+        blockAllReads: true
         onLoaded: {
             let rx = 0, tx = 0;
             for (const line of text().split("\n").slice(2)) {

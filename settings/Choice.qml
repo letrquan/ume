@@ -4,8 +4,12 @@ import qs.common
 // A segmented choice: one rounded group, the chosen part filled with the
 // accent color (the fill slides to the new choice).
 // Choice { choices: [{ value: "a", label: "A" }, ...]; value: ...; onPicked: v => ... }
+// Style.panelCalm: the group and the hover in the scale's grey fills (the
+// chosen part stays the accent: it's what's chosen).
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     property var choices: []
     property var value
@@ -19,7 +23,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: height / 2
-        color: Style.alpha(Colors.textOnSurface, 0.08)
+        color: Style.alpha(Colors.textOnSurface, root.calm ? Style.fillRest : 0.08)
     }
 
     // The chosen part.
@@ -67,7 +71,7 @@ Item {
                     anchors.fill: parent
                     radius: height / 2
                     color: Colors.textOnSurface
-                    opacity: part.index === root.current ? 0 : part.containsMouse ? Style.hoverTint : 0
+                    opacity: part.index === root.current ? 0 : part.containsMouse ? (root.calm ? Style.hoverFill(true, part.pressed) : Style.hoverTint) : 0
                     Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                 }
 

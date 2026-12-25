@@ -104,10 +104,11 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onClicked: root.player?.togglePlaying()
 
+            // (Style.ccModules: a quiet circle, the accent only marks what's on.)
             Shape {
                 anchors.fill: parent
-                shape: root.playing ? "Cookie9Sided" : "Circle"
-                color: Colors.primary
+                shape: root.playing && !Style.ccModules ? "Cookie9Sided" : "Circle"
+                color: Style.ccModules ? Style.alpha(Colors.textOnSurface, 0.14) : Colors.primary
                 scale: parent.pressed ? 0.9 : 1
                 Behavior on scale {
                     NumberAnimation { duration: Motion.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.fastSpatial }
@@ -117,7 +118,7 @@ Item {
                 anchors.centerIn: parent
                 name: root.playing ? "pause" : "play_arrow"
                 size: 22
-                color: Colors.textOnPrimary
+                color: Style.ccModules ? Colors.textOnSurface : Colors.textOnPrimary
             }
         }
 
@@ -170,7 +171,7 @@ Item {
                 width: parent.width * Math.min(1, root.position / Math.max(1, root.length))
                 height: parent.height
                 radius: 2
-                color: Colors.primary
+                color: Style.ccModules ? Style.alpha(Colors.textOnSurface, 0.8) : Colors.primary
                 Behavior on width { NumberAnimation { duration: 900 } }
             }
 
@@ -179,6 +180,13 @@ Item {
                 anchors.margins: -6
                 enabled: root.player?.canSeek ?? false
                 cursorShape: Qt.PointingHandCursor
+
+                // The keys (control/KeyNav.qml): ← → jump 5% of the song.
+                readonly property string navKind: "slider"
+                readonly property real navRadius: height / 2
+                function navStep(by) {
+                    root.player.position = Math.max(0, Math.min(root.length, root.position + by * root.length));
+                }
                 onClicked: mouse => {
                     const target = Math.max(0, Math.min(1, (mouse.x - 6) / bar.width)) * root.length;
                     root.player.position = target;

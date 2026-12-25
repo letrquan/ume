@@ -364,7 +364,7 @@ Item {
         width: sizeText.implicitWidth + 20
         height: 26
         radius: 13
-        color: Style.alpha(Colors.surfaceContainer, 0.88)
+        color: Style.pane(0.88)
         border.width: 1
         border.color: Style.islandBorder
 
@@ -563,7 +563,7 @@ Item {
         Glass {
             anchors.fill: parent
             radius: height / 2
-            color: Style.alpha(Colors.surfaceContainer, 0.9)
+            color: Style.pane(0.9)
         }
 
         // Keeps clicks on the toolbar from picking.
@@ -858,7 +858,7 @@ Item {
         width: tipRow.implicitWidth + 24
         height: 30
         radius: 15
-        color: Style.alpha(Colors.surfaceContainer, 0.92)
+        color: Style.pane(0.92)
         border.width: 1
         border.color: Style.islandBorder
 
@@ -901,7 +901,7 @@ Item {
         width: hint.implicitWidth + 28
         height: 32
         radius: 16
-        color: Style.alpha(Colors.surfaceContainer, 0.88)
+        color: Style.pane(0.88)
         border.width: 1
         border.color: Style.islandBorder
 

@@ -85,10 +85,10 @@ Item {
         id: chips
         x: 4
         y: 2
-        width: parent.width - 8
+        width: parent.width - 8 - (count.visible ? count.width + 12 : 0)
         height: 34
         orientation: ListView.Horizontal
-        spacing: 6
+        spacing: Style.dots ? 2 : 6
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: root.groups
@@ -101,7 +101,8 @@ Item {
             width: chipRow.implicitWidth + 24
             height: 34
             radius: 17
-            color: current ? Colors.secondaryContainer
+            color: Style.dots ? (current ? Colors.primary : chipHover.hovered ? Style.dotButton : "transparent")
+                 : current ? Colors.secondaryContainer
                  : Style.alpha(Colors.textOnSurface, chipHover.hovered ? 0.12 : 0.06)
             Behavior on color { ColorAnimation { duration: Motion.fast } }
 
@@ -112,6 +113,7 @@ Item {
 
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: !Style.dots
                     name: chip.modelData.icon
                     size: 16
                     color: chip.current ? Colors.textOnSecondaryContainer : Colors.textOnSurfaceVariant
@@ -119,8 +121,8 @@ Item {
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
                     text: chip.modelData.label
-                    role: "label"
-                    color: chip.current ? Colors.textOnSecondaryContainer : Colors.textOnSurfaceVariant
+                    role: Style.dots ? "body" : "label"
+                    color: Style.dots && chip.current ? Colors.textOnPrimary : chip.current ? Colors.textOnSecondaryContainer : Colors.textOnSurfaceVariant
                 }
             }
 
@@ -134,19 +136,41 @@ Item {
         }
     }
 
+    // Dots: how many there are in this group.
+    Row {
+        id: count
+        visible: Style.dots && root.shown.length > 0
+        anchors.right: parent.right
+        anchors.rightMargin: 14
+        y: 2
+        height: 34
+        spacing: 7
+
+        DotText {
+            anchors.verticalCenter: parent.verticalCenter
+            px: 26
+            text: root.shown.length
+        }
+        StyledText {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.shown.length === 1 ? "app" : "apps"
+            color: Colors.textOnSurfaceVariant
+        }
+    }
+
     Rectangle {
         x: 4
         y: root.chipsHeight
         width: parent.width - 8
         height: 1
-        color: Style.alpha(Colors.textOnSurface, 0.1)
+        color: Style.dots ? Style.dotLine : Style.alpha(Colors.textOnSurface, 0.1)
     }
 
     // ---- Tiles ---------------------------------------------------------------------
     GridView {
         id: grid
 
-        y: root.chipsHeight + 5
+        y: root.chipsHeight + (Style.dots ? 13 : 5)
         width: parent.width
         height: parent.height - y
         clip: true

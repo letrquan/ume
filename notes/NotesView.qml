@@ -35,7 +35,7 @@ Item {
     Glass {
         anchors.fill: parent
         radius: Style.radiusPanel
-        color: Style.alpha(Colors.surfaceContainer, Style.notesOpacity)
+        color: Style.pane(Style.notesOpacity)
     }
 
     focus: true

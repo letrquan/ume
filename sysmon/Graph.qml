@@ -32,6 +32,22 @@ Canvas {
         const list = values;
         if (list.length < 2)
             return;
+        // The dots look: a column of dots per few samples, the newest right.
+        if (Style.dots) {
+            const p = 7, cols = Math.floor(width / p), rows = Math.floor(height / p);
+            for (let c = 0; c < cols; c++) {
+                const at = list.length - 1 - Math.round((cols - 1 - c) * (capacity - 1) / (cols - 1));
+                const v = at >= 0 ? Math.max(0, Math.min(1, list[at] / root.ceiling)) : 0;
+                const lit = Math.round(v * rows);
+                for (let r = 0; r < rows; r++) {
+                    ctx.fillStyle = r < lit ? color : Style.dotButton;
+                    ctx.beginPath();
+                    ctx.arc((c + 0.5) * width / cols, height - (r + 0.5) * p, r < lit ? 2.1 : 1.4, 0, 2 * Math.PI);
+                    ctx.fill();
+                }
+            }
+            return;
+        }
         // Through the midpoints between samples: a smooth line.
         const step = width / (capacity - 1);
         const pts = list.map((v, i) => ({

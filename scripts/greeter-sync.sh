@@ -1,7 +1,7 @@
 #!/bin/sh
 # Copies what the login screen shows to /var/lib/mine-greeter: the
 # wallpaper (scaled to the screen), the colors, your picture (~/.face) and
-# a few settings (24-hour clock, the time's font...). The login screen runs
+# a few settings (the look, 24-hour clock, the time's font...). The login screen runs
 # as the `greeter` user, which can't read your home folder; this folder is
 # yours and readable by everyone. Does nothing until the login screen is
 # installed (greeter-install.sh makes the folder). Run by
@@ -49,25 +49,35 @@ if [ -n "$wall" ] && [ -n "$coder" ] && [ -f "$wall" ]; then
     fi
 fi
 
-# The colors, pointing at that copy.
+# The colors, pointing at that copy (skip rewrite when unchanged).
 jq --arg w "$dir/wallpaper.jpg" '.wallpaper = $w' "$colors" > "$dir/.colors.json"
-chmod 644 "$dir/.colors.json"
-mv -f "$dir/.colors.json" "$dir/colors.json"
+if cmp -s "$dir/.colors.json" "$dir/colors.json"; then
+    rm -f "$dir/.colors.json"
+else
+    chmod 644 "$dir/.colors.json"
+    mv -f "$dir/.colors.json" "$dir/colors.json"
+fi
 
 # Your picture, by your name (the login screen shows face-<user>).
 if [ -f "$HOME/.face" ]; then
     me=$(id -un)
-    cp -f "$HOME/.face" "$dir/.face.tmp"
-    chmod 644 "$dir/.face.tmp"
-    mv -f "$dir/.face.tmp" "$dir/face-$me"
+    if ! cmp -s "$HOME/.face" "$dir/face-$me"; then
+        cp -f "$HOME/.face" "$dir/.face.tmp"
+        chmod 644 "$dir/.face.tmp"
+        mv -f "$dir/.face.tmp" "$dir/face-$me"
+    fi
 fi
 
 # The settings the login screen uses (the rest stay at their defaults).
 if [ -f "$settings" ]; then
-    jq '{clock24h, clockLocale, lockClockFont, lockHideAfter, font, iconFont}
+    jq '{skin, clock24h, clockLocale, lockClockFont, lockHideAfter, font, iconFont}
         | with_entries(select(.value != null))' "$settings" > "$dir/.settings.json"
 else
     echo '{}' > "$dir/.settings.json"
 fi
-chmod 644 "$dir/.settings.json"
-mv -f "$dir/.settings.json" "$dir/settings.json"
+if cmp -s "$dir/.settings.json" "$dir/settings.json"; then
+    rm -f "$dir/.settings.json"
+else
+    chmod 644 "$dir/.settings.json"
+    mv -f "$dir/.settings.json" "$dir/settings.json"
+fi

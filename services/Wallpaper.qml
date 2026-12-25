@@ -316,6 +316,8 @@ Singleton {
 
         const ours = { wallpaper: path, scheme: Style.wallpaperScheme, mode: root.dark ? "dark" : "light",
                        version: root.colorsVersion };
+        if (Style.dots)
+            ours.skin = "dots";     // mango's borders are the look's, not the picture's
         for (const name in roles)
             ours[name] = pick(roles[name]);
         colorsFile.setText(JSON.stringify(ours, null, 1));
@@ -338,7 +340,7 @@ Singleton {
                          return String(parseInt(hex.substring(at, at + 2), 16));
                      });
         lockThemeFile.setText(render(lockTemplate.text()));
-        mangoColorsFile.setText(render(mangoTemplate.text()));
+        mangoColorsFile.setText(Style.dots ? mangoDots.text() : render(mangoTemplate.text()));
         // foot reads it when a new window opens (same file Noctalia wrote,
         // so foot.ini stays as it is).
         footColorsFile.setText(render(footTemplate.text()));
@@ -370,45 +372,48 @@ Singleton {
         }
     }
 
+    // Output files are write-only (preload: false skips reading them at start);
+    // templates are read lazily on demand in apply() (preload: false + blockAllReads).
     FileView {
         id: colorsFile
         path: Colors.path
         atomicWrites: true
-        blockLoading: true
+        preload: false
         printErrors: false
     }
     FileView {
         id: lockThemeFile
         path: root.lockThemePath
         atomicWrites: true
-        blockLoading: true
+        preload: false
         printErrors: false
     }
     FileView {
         id: mangoColorsFile
         path: root.mangoColorsPath
         atomicWrites: true
-        blockLoading: true
+        preload: false
         printErrors: false
     }
     FileView {
         id: footColorsFile
         path: root.footColorsPath
         atomicWrites: true
-        blockLoading: true
+        preload: false
         printErrors: false
     }
     FileView {
         id: starshipFile
         path: root.starshipPath
         atomicWrites: true
-        blockLoading: true
+        preload: false
         printErrors: false
     }
     FileView {
         id: gtk3File
         path: root.gtkStateDir + "/gtk3.css"
         atomicWrites: true
+        preload: false
         blockWrites: true           // on disk before gtk-colors.sh copies it
         printErrors: false
     }
@@ -416,38 +421,51 @@ Singleton {
         id: gtk4File
         path: root.gtkStateDir + "/gtk4.css"
         atomicWrites: true
+        preload: false
         blockWrites: true
         printErrors: false
     }
     FileView {
         id: gtk3Template
         path: Quickshell.shellDir + "/matugen/gtk-3.0.css.in"
-        blockLoading: true
+        preload: false
+        blockAllReads: true
     }
     FileView {
         id: gtk4Template
         path: Quickshell.shellDir + "/matugen/gtk-4.0.css.in"
-        blockLoading: true
+        preload: false
+        blockAllReads: true
     }
     FileView {
         id: footTemplate
         path: Quickshell.shellDir + "/matugen/foot-colors.ini.in"
-        blockLoading: true
+        preload: false
+        blockAllReads: true
     }
     FileView {
         id: starshipTemplate
         path: Quickshell.shellDir + "/matugen/starship.toml.in"
-        blockLoading: true
+        preload: false
+        blockAllReads: true
     }
     FileView {
         id: lockTemplate
         path: Quickshell.shellDir + "/matugen/lock-theme.qml.in"
-        blockLoading: true
+        preload: false
+        blockAllReads: true
     }
     FileView {
         id: mangoTemplate
         path: Quickshell.shellDir + "/matugen/mango-colors.conf.in"
-        blockLoading: true
+        preload: false
+        blockAllReads: true
+    }
+    FileView {
+        id: mangoDots
+        path: Style.dots ? Quickshell.shellDir + "/matugen/mango-colors-dots.conf" : ""
+        preload: false
+        blockAllReads: true
     }
 
     // ---- Start-up ---------------------------------------------------------------------
@@ -501,7 +519,8 @@ Singleton {
         interval: 600
         onTriggered: {
             if (Colors.wallpaper !== root.current || (Colors.c.mode ?? "dark") !== (root.dark ? "dark" : "light")
-                    || (Colors.c.version ?? 0) !== root.colorsVersion)
+                    || (Colors.c.version ?? 0) !== root.colorsVersion
+                    || (Colors.c.skin === "dots") !== Style.dots)
                 root.generate();
             else
                 root.installGtk();
@@ -513,6 +532,11 @@ Singleton {
     Connections {
         target: Style
         function onWallpaperSchemeChanged() {
+            if (root.current !== "")
+                root.generate();
+        }
+        // The window borders are the look's.
+        function onDotsChanged() {
             if (root.current !== "")
                 root.generate();
         }
@@ -663,7 +687,8 @@ Singleton {
 
     Component.onCompleted: {
         const dir = statePath.substring(0, statePath.lastIndexOf("/"));
-        Quickshell.execDetached(["mkdir", "-p", dir]);
+        if (dir !== "" && dir !== Settings.stateDir)
+            Quickshell.execDetached(["mkdir", "-p", dir]);
         greeterSync.restart();      // a new picture (~/.face) since last time
     }
 }

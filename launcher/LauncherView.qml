@@ -21,7 +21,16 @@ import qs.settings
 // (AppMenu.qml). A sign first picks a mode, shown in a chip by the search
 // field: ":" emoji (a grid; ←→↑↓ move, Enter copies), "/" or "~" files
 // (Ctrl+Enter opens the folder), "?" the web, "tr " a translation (Enter
-// copies it). With nothing typed, a row of chips lists them.
+// copies it). With nothing typed, a row of chips lists them (Style.launcherCalm:
+// quiet hints under the list, and a "Suggested" heading over it).
+// Open windows (services/OpenWindows.qml) and the shell's own commands
+// (services/LauncherActions.qml: "night", "lock", "timer 10"…) are found
+// too; with Style.launcherHeadings the calm look puts what it finds under
+// quiet headings while you type (Apps, Windows, Actions, Settings…).
+//
+// `mine pick` (services/LauncherPick.qml): a script's lines in place of
+// the results (PickList.qml), searched the same way; Enter hands the line
+// back to the script. No modes, grid or app menus then.
 //
 // The ▦ button (or `mine launcher grid`, or opening in tablet mode with
 // Style.launcherGridInTablet) turns the card into a Launchpad: the same
@@ -60,12 +69,16 @@ Item {
     readonly property bool covering: morph.covering
     // Fully back in the island: the window can go.
     readonly property bool settled: morph.settled
+    // Closed while still growing: the window keeps the keyboard until it
+    // turns; opened again while shrinking: takes it once it turns (MorphCard).
+    readonly property bool keepKeys: morph.keepKeys
+    readonly property bool deferKeys: morph.deferKeys
     readonly property alias cardItem: morph.card
 
     // Settings rows too ("dock" -> Settings › Dock › …); Enter opens the
     // Settings window there. Sections.qml is only read once you type.
-    readonly property var results: Apps.results(typed, text => SettingsSearch.launcherResults(text, 4))
-    readonly property string mode: Apps.modeOf(typed)
+    readonly property var results: picking ? [] : Apps.results(typed, text => SettingsSearch.launcherResults(text, 4), headings)
+    readonly property string mode: picking ? "pick" : Apps.modeOf(typed)
     readonly property real searchHeight: 52
 
     // Emoji show as a grid of big glyphs, everything else as rows.
@@ -82,20 +95,77 @@ Item {
         { sign: ":", label: "Emoji", icon: "mood", on: Style.launcherEmoji },
         { sign: "/", label: "Files", icon: "folder_open", on: Style.launcherFiles },
         { sign: "?", label: "Web", icon: "travel_explore", on: Style.launcherWeb },
-        { sign: "tr", insert: "tr ", label: "Translate", icon: "translate", on: Style.launcherTranslate }
+        { sign: "tr", insert: "tr ", label: "Translate", icon: "translate", on: Style.launcherTranslate },
+        { sign: ";", label: "Snippets", icon: "text_snippet", on: Style.launcherSnippets }
     ].filter(m => m.on)
-    readonly property bool showHints: typed === "" && !appGrid
-    readonly property real hintsHeight: showHints ? 40 : 0
+    readonly property bool showHints: typed === "" && !appGrid && !picking
+    readonly property real hintsHeight: showHints ? (calm ? 44 : 40) : 0
+    // Style.launcherCalm: "Suggested" over the list before you type, and the
+    // chips under the list as quiet hints.
+    readonly property bool calm: Style.launcherCalm
+    readonly property real headingHeight: calm && showHints && shownRows > 0 ? 26 : 0
+    // Style.launcherHeadings (calm only): while you type, each group (Apps,
+    // Windows, Actions…) under a quiet heading, drawn on its first row (a
+    // ListView section goes stale when a list like this one changes). ↑↓
+    // go from row to row past them; Enter still opens the first row.
+    readonly property bool headings: calm && Style.launcherHeadings && typed !== ""
+    readonly property real groupHeadingHeight: 26
+    function headingAt(i) {
+        if (!headings)
+            return "";
+        const h = Apps.headingOf(results[i]);
+        return h !== "" && (i === 0 || Apps.headingOf(results[i - 1]) !== h) ? h : "";
+    }
+    // The rows shown, with their headings.
+    readonly property real listHeight: {
+        let h = shownRows * Style.launcherRowHeight;
+        for (let i = 0; i < shownRows; i++)
+            if (headingAt(i) !== "")
+                h += groupHeadingHeight;
+        return h;
+    }
     readonly property var modeInfo: ({
         emoji: { label: "Emoji", icon: "mood" },
         files: { label: "Files", icon: "folder_open" },
         web: { label: "Web", icon: "travel_explore" },
-        translate: { label: "Translate", icon: "translate" }
+        translate: { label: "Translate", icon: "translate" },
+        snippets: { label: "Snippets", icon: "text_snippet" },
+        // A pick's prompt beside the text, once the placeholder has gone.
+        pick: pickPrompt !== "" && (typed !== "" || pick?.placeholder) ? { label: pickPrompt, icon: "" } : null
     })[mode] ?? null
-    readonly property real resultsTop: searchHeight + hintsHeight
+    readonly property real resultsTop: searchHeight + (calm ? 0 : hintsHeight)
+    // Where the rows (or the emoji) end: the calm hints go there.
+    readonly property real resultsBottom: resultsTop
+        + (shownRows > 0 ? 9 + headingHeight + listHeight + 8 : 0)
+        + (gridRows > 0 ? 9 + gridRows * cellHeight + nameHeight + 8 : 0)
+        + (picking ? pickList.implicitHeight : 0)
+
+    // Calm: an app's second line ("Web Browser") only where it helps: two
+    // apps with the same name, or one found by its description ("term"
+    // finds Foot). The web rows' "Opens your browser" never.
+    readonly property var sameNames: {
+        const seen = {}, twice = {};
+        for (const r of results) {
+            if (r.kind !== "app")
+                continue;
+            if (seen[r.title])
+                twice[r.title] = true;
+            seen[r.title] = true;
+        }
+        return twice;
+    }
+    function subtitleShown(r) {
+        if (!calm || (r.kind !== "app" && r.kind !== "web" && r.kind !== "url"))
+            return true;
+        if (r.kind !== "app")
+            return false;
+        const q = typed.trim().toLowerCase();
+        const m = q === "" ? 0 : Apps.matchOf(r.entry, q);
+        return sameNames[r.title] === true || (m >= 35 && m < 65);
+    }
 
     // ---- The app grid (AppGrid.qml) ------------------------------------------------
-    readonly property bool appGrid: LauncherState.grid && typed === ""
+    readonly property bool appGrid: LauncherState.grid && typed === "" && !picking
     // Made the first time it shows, then kept while the launcher is open
     // (typing only hides it).
     property bool gridMade: false
@@ -109,18 +179,24 @@ Item {
     // on-screen keyboard).
     readonly property real gridSide: tablet ? 16 : 40
     readonly property real gridBottom: OskState.open ? Style.oskHeight + 12
-        : tablet ? 16 : Style.dockMarginEdge + Style.dockIconSize + 2 * Style.dockPaddingCross + 16
+        : tablet ? 16 : Style.dockMarginEdge + Style.dockIconSize + 2 * Style.dockPaddingCross + Style.dockFooter + 16
     readonly property int tileCols: Math.max(3, Math.min(tablet ? 12 : 8, Math.floor((screenWidth - 2 * gridSide - 24) / tileWidth)))
     // A tablet gets the whole screen; a laptop a card as wide as the columns.
     readonly property real gridCardWidth: Math.max(Style.launcherWidth,
         tablet ? screenWidth - 2 * gridSide : tileCols * tileWidth + 24)
     readonly property real gridTop: searchHeight + 44
-    readonly property real gridCardHeight: Math.min(screenHeight - Style.marginEdge - gridBottom,
-        gridTop + 5 + Math.max(2, Math.ceil(Apps.gridApps.length / tileCols)) * tileHeight + 8)
+    readonly property real gridCardHeight: {
+        const room = screenHeight - Style.marginEdge - gridBottom;
+        const rows = Math.max(2, Math.ceil(Apps.gridApps.length / tileCols));
+        // Dots: whole rows only, no names cut in half at the bottom.
+        if (Style.dots)
+            return gridTop + 13 + Math.min(rows, Math.floor((room - gridTop - 21) / tileHeight)) * tileHeight + 8;
+        return Math.min(room, gridTop + 5 + rows * tileHeight + 8);
+    }
     // The card's width eases when the grid comes or goes while it's open.
-    property real cardWidth: appGrid ? gridCardWidth : Style.launcherWidth
+    property real cardWidth: appGrid ? gridCardWidth : picking ? pickWidth : Style.launcherWidth
     Behavior on cardWidth {
-        enabled: morph.revealed
+        enabled: morph.revealed && !Style.motionSprings    // (springs: MorphCard glides it)
         NumberAnimation { duration: Motion.resize; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasized }
     }
 
@@ -162,6 +238,18 @@ Item {
         return false;
     }
 
+    // ---- `mine pick` (PickList.qml) ----------------------------------------------------
+    // A script's list (LauncherPick.shown), or null: the launcher itself.
+    readonly property var pick: LauncherPick.shown
+    readonly property bool picking: pick !== null
+    readonly property string pickPrompt: pick?.prompt ?? ""
+    readonly property real pickWidth: Math.max(320, Math.min(screenWidth - 48, pick?.width || Style.launcherWidth))
+    // A new list starts from an empty search; so does the launcher after one.
+    onPickChanged: {
+        query = "";
+        Apps.prepare("");
+    }
+
     signal closeRequested()
 
     function focusSearch() {
@@ -186,7 +274,7 @@ Item {
         selected = index;
         list.positionViewAtIndex(index, ListView.Contain);
         const row = list.itemAtIndex(index);
-        const top = list.y + (row ? row.y - list.contentY : 0);
+        const top = list.y + (row ? row.y + row.headingHeight - list.contentY : 0);
         appMenu.openFor(r.entry, Qt.rect(list.x, top, list.width - 8, Style.launcherRowHeight), true);
         return true;
     }
@@ -203,7 +291,9 @@ Item {
     // New text: back to the best match.
     onTypedChanged: {
         appMenu.close();
-        Apps.prepare(typed);
+        // A pick's text never starts a file search or a translation.
+        if (!picking)
+            Apps.prepare(typed);
         selected = 0;
         list.positionViewAtBeginning();
         grid.positionViewAtBeginning();
@@ -225,14 +315,14 @@ Item {
         fromY: Style.islandTop
         fromWidth: root.startWidth
         toWidth: root.cardWidth
-        toHeight: root.appGrid ? root.gridCardHeight : Math.max(root.resultsTop
-                  + (root.shownRows > 0 ? 9 + root.shownRows * Style.launcherRowHeight + 8 : 0)
-                  + (root.gridRows > 0 ? 9 + root.gridRows * root.cellHeight + root.nameHeight + 8 : 0),
+        toHeight: root.appGrid ? root.gridCardHeight : Math.max(root.resultsBottom + (root.calm ? root.hintsHeight : 0),
                   // An app's menu under its row: the card grows for it.
                   appMenu.shown ? appMenu.y + appMenu.height + 10 : 0)
         radius: Style.launcherRadius
         glassOpacity: Style.launcherOpacity
         open: root.open
+        // Style.motionFromSource: turns into the next panel opened over it, and back.
+        swaps: true
 
         // Clicks on the card stay on the card.
         MouseArea {
@@ -256,6 +346,7 @@ Item {
                 Shape {
                     id: spin
                     anchors.fill: parent
+                    visible: !Style.dots
                     shape: "Cookie9Sided"
                     color: Colors.primary
                     Behavior on rotation {
@@ -264,9 +355,9 @@ Item {
                 }
                 Icon {
                     anchors.centerIn: parent
-                    name: root.modeInfo?.icon ?? "search"
-                    size: 18
-                    color: Colors.textOnPrimary
+                    name: root.picking ? "search" : root.modeInfo?.icon ?? "search"
+                    size: Style.dots ? 24 : 18
+                    color: Style.dots ? Colors.textOnSurface : Colors.textOnPrimary
                 }
             }
 
@@ -287,7 +378,12 @@ Item {
 
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Search apps, settings, 2+3*4, or a web address"
+                    // A pick's own placeholder can be long: it ends in "…".
+                    anchors.left: parent.left
+                    anchors.right: root.picking ? parent.right : undefined
+                    elide: root.picking ? Text.ElideRight : Text.ElideNone
+                    text: root.picking ? (root.pick?.placeholder || root.pickPrompt || "Search")
+                        : root.calm ? "Search" : "Search apps, settings, 2+3*4, or a web address"
                     font.pixelSize: Style.textSize("headline")
                     color: Colors.textOnSurfaceVariant
                     opacity: 0.7
@@ -298,6 +394,15 @@ Item {
                     const ctrl = event.modifiers & Qt.ControlModifier;
                     // An app's menu is open: its keys first.
                     if (appMenu.shown && appMenu.key(event)) {
+                        event.accepted = true;
+                        return;
+                    }
+                    // A pick's list has its own keys (and no menus or modes).
+                    if (root.picking) {
+                        if (event.key === Qt.Key_Escape)
+                            root.closeRequested();
+                        else if (!pickList.key(event))
+                            return;
                         event.accepted = true;
                         return;
                     }
@@ -350,6 +455,7 @@ Item {
 
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
+                        visible: !root.picking
                         name: root.modeInfo?.icon ?? ""
                         size: 15
                         color: Colors.textOnSecondaryContainer
@@ -367,12 +473,14 @@ Item {
             Rectangle {
                 id: gridButton
                 anchors.right: hint.left
-                anchors.rightMargin: 8
+                anchors.rightMargin: root.picking || !hint.visible ? 0 : 8
                 anchors.verticalCenter: parent.verticalCenter
-                width: 30
-                height: 30
-                radius: 10
-                color: root.appGrid ? Style.alpha(Colors.primary, 0.18)
+                visible: !root.picking
+                width: root.picking ? 0 : Style.dots ? 34 : 30
+                height: Style.dots ? 34 : 30
+                radius: Style.dots ? 17 : 10
+                color: Style.dots ? (root.appGrid ? Colors.primary : gridHover.hovered ? Style.dotButton : "transparent")
+                     : root.appGrid ? Style.alpha(Colors.primary, 0.18)
                      : Style.alpha(Colors.textOnSurface, gridHover.hovered ? 0.1 : 0)
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
 
@@ -380,7 +488,7 @@ Item {
                     anchors.centerIn: parent
                     name: "apps"
                     size: 19
-                    color: root.appGrid ? Colors.primary : Colors.textOnSurfaceVariant
+                    color: root.appGrid ? (Style.dots ? Colors.textOnPrimary : Colors.primary) : Colors.textOnSurfaceVariant
                 }
                 HoverHandler {
                     id: gridHover
@@ -399,7 +507,8 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
-                width: root.tablet ? 36 : hintText.implicitWidth + 14
+                visible: root.tablet || !Style.dots
+                width: root.tablet ? 36 : Style.dots ? 0 : hintText.implicitWidth + 14
                 height: root.tablet ? 36 : 22
                 radius: root.tablet ? 18 : 7
                 color: Style.alpha(Colors.textOnSurface, hintHover.hovered ? 0.1 : 0)
@@ -432,13 +541,22 @@ Item {
         }
 
         // ---- The modes, while nothing is typed ------------------------------
+        // Classic: chips under the search field. Calm: quiet hints under the
+        // list, behind a line; they make way for an app's menu (it can open
+        // over them).
         Row {
-            x: 16
-            y: root.searchHeight + 2
+            id: hintRow
+            readonly property bool on: root.showHints && !(root.calm && appMenu.shown)
+            x: root.calm ? 12 : 16
+            y: root.calm ? root.resultsBottom + 9 : root.searchHeight + 2
             height: 32
-            spacing: 6
-            visible: root.showHints
-            opacity: root.showHints ? 1 : 0
+            spacing: root.calm ? 2 : 6
+            visible: opacity > 0.01
+            opacity: on ? 1 : 0
+            Behavior on opacity {
+                enabled: root.calm
+                NumberAnimation { duration: Motion.fast }
+            }
 
             Repeater {
                 model: root.modes
@@ -448,6 +566,7 @@ Item {
                     sign: modelData.sign
                     label: modelData.label
                     icon: modelData.icon
+                    quiet: root.calm
                     onPicked: {
                         root.query = modelData.insert ?? modelData.sign;
                         root.focusSearch();
@@ -458,8 +577,33 @@ Item {
                 sign: "2+3"
                 label: "Math"
                 icon: "calculate"
+                quiet: root.calm
                 clickable: false
             }
+        }
+
+        Rectangle {
+            x: 16
+            y: root.resultsBottom
+            width: Style.launcherWidth - 32
+            height: 1
+            color: Style.dots ? Style.dotLine : Style.alpha(Colors.textOnSurface, 0.1)
+            visible: root.calm && hintRow.visible
+            opacity: hintRow.opacity
+        }
+
+        // Calm: what the list is before you type (most opened, then your
+        // favorites, then A to Z).
+        StyledText {
+            x: 20
+            y: root.resultsTop + 9
+            height: root.headingHeight
+            verticalAlignment: Text.AlignVCenter
+            visible: root.headingHeight > 0
+            text: "Suggested"
+            role: "caption"
+            weight: 600
+            color: Colors.textOnSurfaceVariant
         }
 
         Rectangle {
@@ -467,7 +611,7 @@ Item {
             y: root.resultsTop
             width: Style.launcherWidth - 32
             height: 1
-            color: Style.alpha(Colors.textOnSurface, 0.1)
+            color: Style.dots ? Style.dotLine : Style.alpha(Colors.textOnSurface, 0.1)
             visible: (root.shownRows > 0 || root.gridRows > 0) && !root.appGrid
         }
 
@@ -476,9 +620,9 @@ Item {
             id: list
 
             x: 8
-            y: root.resultsTop + 9
+            y: root.resultsTop + 9 + root.headingHeight
             width: Style.launcherWidth - 16
-            height: root.shownRows * Style.launcherRowHeight
+            height: root.listHeight
             visible: !root.gridMode && !root.appGrid
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -490,9 +634,9 @@ Item {
             highlight: Rectangle {
                 width: list.width
                 height: Style.launcherRowHeight
-                y: list.currentItem?.y ?? 0
+                y: (list.currentItem?.y ?? 0) + (list.currentItem?.headingHeight ?? 0)
                 radius: Style.inner(Style.launcherRadius, list.x)
-                color: Style.alpha(Colors.primary, 0.16)
+                color: root.calm ? Style.alpha(Colors.textOnSurface, Style.fillHover) : Style.alpha(Colors.primary, 0.16)
                 // Nothing to pick on a hint row ("Searching…").
                 opacity: root.results[root.selected]?.kind === "hint" ? 0 : 1
 
@@ -503,6 +647,10 @@ Item {
 
             delegate: ResultRow {
                 selected: index === root.selected
+                calm: root.calm
+                heading: root.headingAt(index)
+                headingSize: root.groupHeadingHeight
+                showSubtitle: root.subtitleShown(modelData)
                 actionsHint: selected && modelData.kind === "app" && !appMenu.shown
                 onHoveredRow: i => {
                     if (!appMenu.shown)
@@ -511,6 +659,18 @@ Item {
                 onChosen: i => root.choose(i, false)
                 onMenuRequested: i => root.openRowMenu(i)
             }
+        }
+
+        // ---- `mine pick`'s list -------------------------------------------------------
+        PickList {
+            id: pickList
+            x: 8
+            y: root.resultsTop
+            width: root.cardWidth - 16
+            visible: root.picking
+            pick: root.pick
+            typed: root.picking ? root.typed : ""
+            calm: root.calm
         }
 
         // ---- Emoji grid --------------------------------------------------------------

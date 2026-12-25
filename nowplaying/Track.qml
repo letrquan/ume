@@ -50,8 +50,23 @@ Item {
         return Math.max(0, Math.min(1, x / width));
     }
 
+    Loader {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        active: Style.dots
+        sourceComponent: DotRow {
+            height: 14
+            value: root.shown
+            spacing: 8
+            dot: 2.2
+            dotOff: 2.2
+            knob: root.lit ? 5 : 0
+        }
+    }
     Rectangle {
         id: track
+        visible: !Style.dots
         width: parent.width
         height: root.lit ? 6 : 4
         anchors.verticalCenter: parent.verticalCenter
@@ -71,6 +86,7 @@ Item {
 
     // The knob: only while the mouse is on it or dragging.
     Rectangle {
+        visible: !Style.dots
         x: (root.width - width) * root.shown
         anchors.verticalCenter: parent.verticalCenter
         width: 12

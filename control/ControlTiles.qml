@@ -72,6 +72,31 @@ Singleton {
     // Not shown (the tray, Settings' "Not shown").
     readonly property var hidden: ids.filter(id => !chosen.includes(id))
 
+    // Where each goes with Style.ccLayout "modules" (control/ModuleLayout.qml):
+    // "connection" as rows of one block (with their arrows), "display" as
+    // tall tiles beside it, "action" as icons by lock / settings / power,
+    // "notice" as quiet rows; anything else (a new tile too) is a small
+    // round switch.
+    readonly property var kinds: ({
+        wifi: "connection", bluetooth: "connection", tailscale: "connection",
+        phone: "connection", hotspot: "connection", airplane: "connection",
+        nightlight: "display", darkmode: "display",
+        screenshot: "action", record: "action", system: "action",
+        updates: "notice", aiusage: "notice"
+    })
+    function kindOf(id) {
+        return kinds[id] ?? "round";
+    }
+    // The chosen tiles of one kind, in their order.
+    function chosenOf(kind) {
+        return chosen.filter(id => kindOf(id) === kind);
+    }
+    // Whether a tile can show right now (asked only by the control center).
+    function availableNow(id) {
+        const s = spec(id);
+        return !s || typeof s.available !== "function" || s.available();
+    }
+
     // ---- Edits (each saves at once) ------------------------------------------------
     function save(list) {
         Settings.set("controlTiles", list.slice());
@@ -167,9 +192,28 @@ Singleton {
             Tile {
                 icon: "coffee"
                 label: "Keep awake"
+                shortLabel: Style.dots ? "Awake" : ""
                 detail: Idle.keepAwake ? "Screen stays on" : "Off"
                 active: Idle.keepAwake
                 onToggled: Idle.keepAwake = !Idle.keepAwake
+            }
+        }
+
+        // Shut the lid and the laptop keeps running, its screen off
+        // (services/Lid.qml).
+        TileSpec {
+            tileId: "keeprunning"
+            label: "Keep running"
+            icon: "laptop_chromebook"
+            desc: "Shut the lid and it keeps running, the screen off"
+
+            Tile {
+                icon: "laptop_chromebook"
+                label: "Keep running"
+                shortLabel: Style.dots ? "Run closed" : ""
+                detail: !Lid.keepRunning ? "Off" : Lid.shut ? "Lid shut, running" : "With the lid shut"
+                active: Lid.keepRunning
+                onToggled: Lid.toggle()
             }
         }
 
@@ -183,6 +227,7 @@ Singleton {
             Tile {
                 icon: "nightlight"
                 label: "Night light"
+                shortLabel: Style.dots ? "Night" : ""
                 detail: NightLight.detail
                 active: NightLight.isOn && NightLight.available
                 hasSecondary: true
@@ -275,6 +320,7 @@ Singleton {
                 readonly property int profile: PowerProfiles.profile
                 icon: profile === PowerProfile.PowerSaver ? "eco" : profile === PowerProfile.Performance ? "bolt" : "balance"
                 label: "Power mode"
+                shortLabel: Style.dots ? detail : ""
                 detail: profile === PowerProfile.PowerSaver ? "Saver" : profile === PowerProfile.Performance ? "Performance" : "Balanced"
                 active: profile !== PowerProfile.Balanced
                 onToggled: ControlState.nextProfile()
@@ -293,6 +339,7 @@ Singleton {
             Tile {
                 icon: AutoRotate.locked ? "mobile_rotate_lock" : "mobile_rotate"
                 label: "Auto-rotate"
+                shortLabel: Style.dots ? "Rotate" : ""
                 detail: AutoRotate.locked ? "Held as it is" : AutoRotate.active ? "On" : "In tablet mode"
                 active: !AutoRotate.locked
                 onToggled: AutoRotate.toggleLock()
@@ -390,6 +437,7 @@ Singleton {
             Tile {
                 icon: Airplane.on ? "airplanemode_active" : "airplanemode_inactive"
                 label: "Airplane mode"
+                shortLabel: Style.dots ? "Airplane" : ""
                 detail: Airplane.detail
                 active: Airplane.busy === "on" || (Airplane.on && Airplane.busy !== "off")
                 onToggled: Airplane.toggle()
@@ -623,6 +671,7 @@ Singleton {
             Tile {
                 icon: "draw"
                 label: "Draw on screen"
+                shortLabel: "Draw"
                 detail: Ink.open ? (Ink.passThrough ? "On · pass-through" : "On · click to end") : "Pen, highlighter, laser"
                 active: Ink.open
                 onToggled: {
@@ -652,6 +701,7 @@ Singleton {
             desc: "Notes, checklists and drawings, for the pen and the on-screen keyboard"
 
             Tile {
+                Component.onCompleted: Notes.ensureLoaded()
                 readonly property var pinned: Notes.revision >= 0 ? Notes.desktopNote : null
                 icon: "edit_note"
                 label: "Notes"

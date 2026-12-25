@@ -12,6 +12,7 @@ import qs.services
 Item {
     id: root
 
+    readonly property bool calm: Style.panelCalm
     property var row
     property bool open: false
     readonly property int most: 7       // rows without scrolling
@@ -66,7 +67,7 @@ Item {
 
     Column {
         id: texts
-        x: 18
+        x: root.calm ? 16 : 18
         y: (root.headHeight - height) / 2
         width: button.x - x - 16
         spacing: 2
@@ -90,7 +91,7 @@ Item {
     MouseArea {
         id: button
         objectName: "startupAdd"
-        x: root.width - width - (14)
+        x: root.width - width - (root.calm ? 16 : 14)
         y: (root.headHeight - height) / 2
         width: buttonRow.implicitWidth + 28
         height: 32
@@ -101,13 +102,15 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: height / 2
-            color: Colors.secondaryContainer
+            color: root.calm ? Style.alpha(Colors.textOnSurface, Style.fill(button.containsMouse || root.open, button.pressed))
+                : Colors.secondaryContainer
+            Behavior on color { ColorAnimation { duration: Motion.fast } }
 
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
                 color: Colors.textOnSurface
-                opacity: button.pressed ? Style.pressTint : button.containsMouse || root.open ? Style.hoverTint : 0
+                opacity: root.calm ? 0 : button.pressed ? Style.pressTint : button.containsMouse ? Style.hoverTint : 0
                 Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             }
         }
@@ -121,13 +124,13 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Choose"
                 role: "label"
-                color: Colors.textOnSecondaryContainer
+                color: root.calm ? Colors.textOnSurface : Colors.textOnSecondaryContainer
             }
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
                 name: root.open ? "expand_less" : "expand_more"
-                size: 18
-                color: Colors.textOnSecondaryContainer
+                size: root.calm ? Style.iconS : 18
+                color: root.calm ? Colors.textOnSurfaceVariant : Colors.textOnSecondaryContainer
             }
         }
     }
@@ -136,12 +139,12 @@ Item {
     Rectangle {
         id: field
         visible: root.open
-        x: 14
+        x: root.calm ? 12 : 14
         y: root.headHeight
         width: root.width - x * 2
         height: 36
         radius: height / 2
-        color: Style.alpha(Colors.textOnSurface, input.activeFocus ? 0.12 : 0.07)
+        color: Style.alpha(Colors.textOnSurface, root.calm ? (input.activeFocus ? Style.fillHover : Style.fillRest) : input.activeFocus ? 0.12 : 0.07)
         border.width: input.activeFocus ? 2 : 0
         border.color: Colors.primary
 
@@ -150,7 +153,7 @@ Item {
             x: 12
             anchors.verticalCenter: parent.verticalCenter
             name: "search"
-            size: 18
+            size: root.calm ? Style.iconS : 18
             color: input.activeFocus ? Colors.primary : Colors.textOnSurfaceVariant
         }
         TextInput {
@@ -194,7 +197,7 @@ Item {
     ListView {
         id: list
         visible: root.open
-        x: 10
+        x: root.calm ? 8 : 10
         y: root.headHeight + 44
         width: root.width - x * 2
         height: Math.max(1, Math.min(root.most, count)) * 40
@@ -215,10 +218,11 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 12
+                radius: root.calm ? Style.radiusS : 12
                 color: Colors.textOnSurface
                 // Enter takes the first match: it's lit like the pointer's.
-                opacity: app.pressed ? Style.pressTint : app.containsMouse || (app.index === 0 && root.query !== "") ? Style.hoverTint : 0
+                opacity: root.calm ? Style.hoverFill(app.containsMouse || (app.index === 0 && root.query !== ""), app.pressed)
+                    : app.pressed ? Style.pressTint : app.containsMouse || (app.index === 0 && root.query !== "") ? Style.hoverTint : 0
                 Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             }
             AppIcon {

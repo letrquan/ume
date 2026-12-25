@@ -178,7 +178,7 @@ Singleton {
     // back from notify-send as the button's name.
     function notify(kind, summary, body, buttons) {
         const cmd = ["notify-send", "-a", "Screen time", "-i", kind === "eyes" ? "view-reveal-symbolic" : "alarm-symbolic"]
-            .concat(buttons ? ["-A", "snooze=Snooze " + Style.breakSnooze + " min", "-A", "break=Take a break"] : ["-e"])
+            .concat(buttons ? ["-h", "boolean:x-mine-own:true", "-A", "snooze=Snooze " + Style.breakSnooze + " min", "-A", "break=Take a break"] : ["-e"])
             .concat(["--", summary, body]);
         console.log("breaks:", kind, "|", body);
         if (dryRun) {

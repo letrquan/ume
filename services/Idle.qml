@@ -16,7 +16,8 @@ import qs.common
 //                         screen is up (OLED: no still clock for minutes)
 //   suspendOnBatteryAfter on battery, the laptop sleeps; not while music
 //                         or a video plays, nor while something holds idle
-//                         or sleep off (Keep awake, logind inhibitors)
+//                         or sleep off (Keep awake, Keep running, logind
+//                         inhibitors)
 // Both screen-off times are 0 by default until tried by hand (then 300 and
 // 30): first `mmsg dispatch sleep_monitor,eDP-1; sleep 3; mmsg dispatch
 // wakeup_monitor,eDP-1`, then that a key press brings the screen back.
@@ -31,14 +32,27 @@ import qs.common
 // looking holds the dim (and the screen off) until they look away or
 // presenceDimHold s have passed. Never read while locked or after input.
 //
+// Screen off by hand (the power menu's Screen off, the launcher, `mine
+// screen off`): every screen goes off once nothing has been touched for a
+// second (so the click or key that asked isn't taken as "back on"), even
+// while something asks to stay awake. The laptop keeps running; any input
+// brings the screens back (or `mine screen on`, say over ssh).
+//
 // The screen always comes back: on input, on unlock, after the laptop slept
-// (lid open is no input to mango), and when the shell starts (a crash while
-// it was off): every output Quickshell or mango knows and the ones
-// idle.json says were put to sleep get mango's wakeup_monitor.
+// or the lid opened with Keep running on (services/Lid.qml; lid open is no
+// input to mango), and when the shell starts (a crash while it was off):
+// every output Quickshell or mango knows and the ones idle.json says were
+// put to sleep get mango's wakeup_monitor. Not the built-in screen while
+// the lid is shut with Keep running on: that one stays off until it opens.
 //
 // While dimmed or off, ~/.local/state/mine-shell/idle.json remembers the
 // brightness to go back to, so a shell restart in the middle puts things
 // back instead of leaving the screen dim (or off).
+//
+// The idle lock alone (never the launcher's Lock, the presence sensor's,
+// or any other) may let the lock open without the password for its first
+// few seconds (Style.lockGraceSeconds; lock.qml): see "No password for a
+// moment" below.
 //
 // MINE_IDLE_DRYRUN=1 (tests): only prints what it would do.
 // MINE_IDLE_STATE: another file instead of idle.json.
@@ -259,11 +273,45 @@ Singleton {
     }
 
     // ---- Screen off -----------------------------------------------------------------
-    // Off when idle long enough (unless someone is looking), or when the lock
-    // screen has been up long enough without input. One property for both,
-    // so neither can turn the screen on while the other wants it off.
+    // Off when idle long enough (unless someone is looking), when the lock
+    // screen has been up long enough without input, or when asked by hand.
+    // One property for all, so none can turn the screen on while another
+    // wants it off.
     readonly property bool wantOff: (offAt.isIdle && !asking && !watched) || lockOffAt.isIdle
+        || (offByHand && byHandAt.isIdle)
     onWantOffChanged: screens(!wantOff)
+
+    // ---- Screen off by hand --------------------------------------------------------------
+    // Asked, and not yet undone by input (byHandAt below).
+    property bool offByHand: false
+    function screenOffNow() {
+        console.log("idle: screen off by hand, once nothing is touched for a second");
+        offByHand = true;
+    }
+    // `mine screen on`: back without a touch (over ssh, a script).
+    function screenOnNow() {
+        offByHand = false;
+        comeBack("asked to");
+    }
+
+    // The screens come back after something mango doesn't count as input
+    // (a wake from sleep, the lid opened): the screen off timers start over
+    // (screen on, off again after the usual time).
+    property bool rearm: false
+    function comeBack(why) {
+        offByHand = false;
+        if (!off)
+            return;
+        console.log("idle: " + why + ", screen on");
+        rearm = true;
+        Qt.callLater(() => root.rearm = false);
+    }
+    Connections {
+        target: Lid
+        function onOpened() {
+            root.comeBack("the lid opened");
+        }
+    }
 
     property bool off: false
     // The outputs put to sleep (kept in idle.json), woken first.
@@ -275,7 +323,7 @@ Singleton {
     function wake(names, why) {
         const seen = {};
         for (const n of names) {
-            if (n === "" || seen[n])
+            if (n === "" || seen[n] || Lid.underLid(n))
                 continue;
             seen[n] = true;
             run(why, ["mmsg", "dispatch", "wakeup_monitor," + n]);
@@ -305,16 +353,13 @@ Singleton {
 
     // ---- After the laptop slept ----------------------------------------------------------
     // Opening the lid is no input to mango, so a screen that was off when
-    // the laptop went to sleep would stay black: on waking up, the screen
-    // off timers start over (screen on, off again after the usual time).
+    // the laptop went to sleep would stay black: on waking up, comeBack().
     // Known through services/Locker.qml (only while Lock before sleep is on).
     readonly property bool systemAsleep: Locker.sleeping
-    property bool rearm: false
     onSystemAsleepChanged: {
-        if (!systemAsleep && off) {
-            console.log("idle: woke from sleep, screen on");
-            rearm = true;
-            Qt.callLater(() => root.rearm = false);
+        if (!systemAsleep) {
+            wokeAt = Date.now();
+            comeBack("woke from sleep");
         }
     }
 
@@ -400,8 +445,60 @@ Singleton {
 
     // ---- Lock -----------------------------------------------------------------------------
     readonly property string lockCmd: Quickshell.env("MINE_LOCK_CMD") || (Quickshell.env("HOME") + "/.local/bin/qs-lock")
+    // The launcher's Lock and nobody in front of the screen: the password
+    // right away.
     function lock() {
         run("lock", [lockCmd]);
+    }
+
+    // ---- No password for a moment (Settings → Lock screen → Ask for the password after) --
+    // Only the lock that came up because lockAfter passed (lockAt below)
+    // asks qs-lock for it (`qs-lock --grace N`; lock.qml has the rest), and
+    // only when that's what really happened: the screen is still on (a lock
+    // behind a screen that went off already asks right away), the laptop
+    // isn't going to sleep, and the whole idle stretch was time awake. After
+    // a sleep (opening the lid is no input to mango, so the idle time from
+    // before counts on) the lock can come up with nobody having touched the
+    // laptop since: then no grace. The idle timer stops while asleep, the
+    // wall clock doesn't, so: the stretch started when graceAt went idle
+    // (2 s after the last input), and from then to the lock the wall clock
+    // must have moved as much as the timer did, give or take a few seconds.
+    property real stillSince: 0         // ms since 1970 (0: not idle)
+    property real wokeAt: 0             // the last wake from sleep (Locker)
+
+    function graceForIdleLock() {
+        const g = Math.round(Style.lockGraceSeconds);
+        if (!(g > 0))
+            return 0;
+        const now = Date.now();
+        const stretch = Math.max(1, Style.lockAfter) * 1000;
+        let why = "";
+        if (off)
+            why = "the screen is off already";
+        else if (locked)
+            why = "already locked";
+        else if (Locker.sleeping)
+            why = "going to sleep";
+        else if (wokeAt > 0 && now - wokeAt < stretch + 5000)
+            why = "woke from sleep in this idle stretch";
+        else if (!(stillSince > 0) || now - stillSince > stretch - graceAt.timeout * 1000 + 5000)
+            why = "this idle stretch wasn't all awake time";
+        if (why !== "") {
+            console.log("idle: locking, the password right away:", why);
+            return 0;
+        }
+        return Math.min(60, g);
+    }
+    function lockAfterIdle() {
+        const g = graceForIdleLock();
+        run("lock", g > 0 ? [lockCmd, "--grace", String(g)] : [lockCmd]);
+    }
+    IdleMonitor {
+        id: graceAt
+        enabled: Style.lockGraceSeconds > 0 && Style.lockAfter > 0
+        timeout: 2
+        respectInhibitors: true
+        onIsIdleChanged: root.stillSince = isIdle ? Date.now() : 0
     }
 
     // ---- Sleep on battery -----------------------------------------------------------------
@@ -418,6 +515,11 @@ Singleton {
             return;
         if (playing) {
             console.log("idle: not sleeping, something is playing");
+            suspendRetry.restart();
+            return;
+        }
+        if (Lid.keepRunning) {
+            console.log("idle: not sleeping, Keep running is on");
             suspendRetry.restart();
             return;
         }
@@ -470,7 +572,7 @@ Singleton {
         enabled: Style.lockAfter > 0
         timeout: Math.max(1, Style.lockAfter)
         respectInhibitors: true
-        onIsIdleChanged: if (isIdle) root.lock()
+        onIsIdleChanged: if (isIdle) root.lockAfterIdle()
     }
     // Made when the lock screen comes up, so it counts from then. Not held
     // off by inhibitors: an app behind the lock must not keep a still
@@ -480,6 +582,17 @@ Singleton {
         enabled: Style.lockedScreenOffAfter > 0 && root.locked && !root.rearm
         timeout: Math.max(1, Style.lockedScreenOffAfter)
         respectInhibitors: false
+    }
+    // Screen off by hand: made when asked, so it goes idle a second after the
+    // last touch (the click or key that asked), and input after that brings
+    // the screens back. Not held off by inhibitors: a video asking to stay
+    // awake mustn't keep the screen on when you've said off.
+    IdleMonitor {
+        id: byHandAt
+        enabled: root.offByHand
+        timeout: 1
+        respectInhibitors: false
+        onIsIdleChanged: if (!isIdle) root.offByHand = false
     }
     IdleMonitor {
         id: presenceAt

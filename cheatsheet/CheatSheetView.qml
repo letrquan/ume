@@ -15,8 +15,13 @@ import qs.services
 //   ╰──────────────────────────────────────────────────────────────────╯
 //
 // Plain QtQuick + CheatSheetState, so it can be previewed offscreen.
+// Style.panelCalm: the card's corners radiusPanel, 16 px in (the groups'
+// corners follow: inner()), a grey badge, the field in the scale's fills.
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
+    readonly property int cardRadius: calm ? Style.radiusPanel : Style.cheatSheetRadius
 
     property bool open: false
     property string query: ""
@@ -31,8 +36,8 @@ Item {
 
     // ---- Columns ---------------------------------------------------------------------
     readonly property int margin: 24
-    readonly property int pad: 18
-    readonly property int gap: 10
+    readonly property int pad: calm ? 16 : 18
+    readonly property int gap: calm ? 12 : 10
     readonly property int colWidth: Style.cheatSheetColumnWidth
     readonly property int columns: {
         if (Style.cheatSheetColumns > 0)
@@ -150,13 +155,13 @@ Item {
         WallpaperFrost {
             anchors.fill: parent
             at: Qt.point(card.x, card.y)
-            radius: Style.cheatSheetRadius
+            radius: root.cardRadius
             visible: Style.cheatSheetDim <= 0
         }
         Glass {
             anchors.fill: parent
-            radius: Style.cheatSheetRadius
-            color: Style.alpha(Colors.surfaceContainer, Style.cheatSheetOpacity)
+            radius: root.cardRadius
+            color: Style.pane(Style.cheatSheetOpacity)
         }
 
         // Clicks on the card stay on the card.
@@ -181,19 +186,19 @@ Item {
                 Shape {
                     anchors.fill: parent
                     shape: "Cookie7Sided"
-                    color: Colors.primary
+                    color: root.calm ? Style.alpha(Colors.textOnSurface, Style.fillHover) : Colors.primary
                 }
                 Icon {
                     anchors.centerIn: parent
                     name: "keyboard"
-                    size: 21
-                    color: Colors.textOnPrimary
+                    size: root.calm ? Style.iconL : 21
+                    color: root.calm ? Colors.textOnSurface : Colors.textOnPrimary
                 }
             }
 
             Column {
                 anchors.left: badge.right
-                anchors.leftMargin: 14
+                anchors.leftMargin: root.calm ? 16 : 14
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 1
 
@@ -218,7 +223,7 @@ Item {
                 width: Math.min(300, parent.width / 2)
                 height: 40
                 radius: height / 2
-                color: Style.alpha(Colors.textOnSurface, input.activeFocus ? 0.09 : 0.06)
+                color: Style.alpha(Colors.textOnSurface, root.calm ? (input.activeFocus ? Style.fillHover : Style.fillRest) : input.activeFocus ? 0.09 : 0.06)
                 border.width: 1
                 border.color: Style.alpha(Colors.textOnSurface, 0.08)
 
@@ -227,7 +232,7 @@ Item {
                     x: 12
                     anchors.verticalCenter: parent.verticalCenter
                     name: "search"
-                    size: 19
+                    size: root.calm ? Style.iconM : 19
                     color: Colors.textOnSurfaceVariant
                 }
 
@@ -334,8 +339,8 @@ Item {
             height: 36
             opacity: scroll.contentY < scroll.contentHeight - scroll.height - 2 ? 1 : 0
             gradient: Gradient {
-                GradientStop { position: 0; color: Style.alpha(Colors.surfaceContainer, 0) }
-                GradientStop { position: 1; color: Style.alpha(Colors.surfaceContainer, Math.min(1, Style.cheatSheetOpacity + 0.1)) }
+                GradientStop { position: 0; color: Style.alpha(Style.pane(1), 0) }
+                GradientStop { position: 1; color: Style.alpha(Style.pane(1), Math.min(1, Style.cheatSheetOpacity + 0.1)) }
             }
             Behavior on opacity {
                 NumberAnimation { duration: Motion.fast }

@@ -76,8 +76,15 @@ Canvas {
     Component.onCompleted: apply()
 
     function measure() {
-        if (url === "" || aspect <= 0 || url === loaded)
+        if (url === "" || aspect <= 0)
             return;
+        // Decoded already but not read (the picture's size was unknown for
+        // a moment while it reloaded at the screen's size): read it now.
+        if (url === loaded) {
+            if (Object.keys(raw).length === 0 && isImageLoaded(loaded))
+                requestPaint();
+            return;
+        }
         if (loaded !== "")
             unloadImage(loaded);
         loaded = url;
@@ -94,7 +101,9 @@ Canvas {
     onImageLoaded: requestPaint()
 
     onPaint: {
-        if (loaded === "" || !isImageLoaded(loaded))
+        // (Not without the picture's shape: it would be drawn infinitely
+        // tall, i.e. not at all, and read as black.)
+        if (loaded === "" || !isImageLoaded(loaded) || aspect <= 0)
             return;
         const ctx = getContext("2d");
         // Cover the canvas like Image.PreserveAspectCrop.

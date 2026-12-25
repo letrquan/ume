@@ -21,8 +21,13 @@ import qs.services
 //
 // ←/→ (or scroll) changes the month, T / Home goes back to today, Esc
 // closes. Plain QtQuick (plus Weather), so it can be previewed.
+// Style.panelCalm: the accent only on today and the day you picked (the big
+// number, the month, Today and the event dots in the text colors), a grey
+// circle behind the weather, symbols on the scale.
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     // Width of the middle island right now: where we start and end.
     property real startWidth: 200
@@ -32,6 +37,10 @@ Item {
     readonly property bool covering: morph.covering
     // Fully back in the island: the window can go.
     readonly property bool settled: morph.settled
+    // Closed while still growing: the window keeps the keyboard until it
+    // turns; opened again while shrinking: takes it once it turns (MorphCard).
+    readonly property bool keepKeys: morph.keepKeys
+    readonly property bool deferKeys: morph.deferKeys
     readonly property alias cardItem: morph.card
 
     signal closeRequested()
@@ -135,6 +144,8 @@ Item {
         radius: Style.calendarRadius
         glassOpacity: Style.calendarOpacity
         open: root.open
+        // Style.motionFromSource: turns into the next panel opened over it, and back.
+        swaps: true
 
         // Clicks on the card stay on the card; scrolling changes the month.
         MouseArea {
@@ -184,11 +195,22 @@ Item {
                     font.pixelSize: Style.calendarDaySize
                     weight: 750
                     font.features: ({ "tnum": 1 })
-                    color: Colors.primary
+                    visible: !Style.dots
+                    color: root.calm ? Colors.textOnSurface : Colors.primary
+                }
+
+                Loader {
+                    id: dotDay
+                    anchors.verticalCenter: parent.verticalCenter
+                    active: Style.dots
+                    sourceComponent: DotText {
+                        px: 56
+                        text: root.today.getDate()
+                    }
                 }
 
                 Column {
-                    anchors.left: bigDay.right
+                    anchors.left: Style.dots ? dotDay.right : bigDay.right
                     anchors.leftMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
@@ -200,7 +222,7 @@ Item {
                     StyledText {
                         text: root.dateLocale.toString(root.month, "MMMM yyyy")
                         role: "caption"
-                        color: root.offset === 0 ? Colors.textOnSurfaceVariant : Colors.primary
+                        color: root.offset === 0 || root.calm ? Colors.textOnSurfaceVariant : Colors.primary
                     }
                 }
 
@@ -234,7 +256,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "Today"
                                 role: "label"
-                                color: Colors.primary
+                                color: root.calm ? Colors.textOnSurface : Colors.primary
                             }
                         }
                     }
@@ -304,7 +326,7 @@ Item {
                                 radius: 16
                                 visible: !day.modelData.isToday
                                 color: Colors.textOnSurface
-                                opacity: hover.hovered && day.modelData.inMonth ? Style.hoverTint : 0
+                                opacity: hover.hovered && day.modelData.inMonth ? (root.calm ? Style.fillHover : Style.hoverTint) : 0
                                 Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                             }
                             // The chosen day (not today: that one is the cookie).
@@ -343,7 +365,7 @@ Item {
                                 height: 4
                                 radius: 2
                                 visible: day.events > 0
-                                color: day.modelData.isToday ? Colors.textOnPrimary : Colors.primary
+                                color: day.modelData.isToday ? Colors.textOnPrimary : root.calm ? Colors.textOnSurfaceVariant : Colors.primary
                                 opacity: day.modelData.inMonth ? 1 : 0.4
                             }
                         }
@@ -406,7 +428,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: Events.status !== ""
                         name: "cloud_off"
-                        size: 15
+                        size: root.calm ? Style.iconS : 15
                         color: Colors.textOnSurfaceVariant
                     }
                 }
@@ -504,13 +526,13 @@ Item {
                     Shape {
                         anchors.fill: parent
                         shape: "Cookie12Sided"
-                        color: Colors.secondaryContainer
+                        color: root.calm ? Style.alpha(Colors.textOnSurface, Style.fillHover) : Colors.secondaryContainer
                     }
                     Icon {
                         anchors.centerIn: parent
                         name: Weather.icon(Weather.code, Weather.isDay)
-                        size: 22
-                        color: Colors.textOnSecondaryContainer
+                        size: root.calm ? Style.iconL : 22
+                        color: root.calm ? Colors.textOnSurface : Colors.textOnSecondaryContainer
                     }
                 }
 
@@ -573,7 +595,7 @@ Item {
                         Icon {
                             anchors.horizontalCenter: parent.horizontalCenter
                             name: Weather.icon(parent.modelData.code, parent.modelData.isDay)
-                            size: 18
+                            size: root.calm ? Style.iconM : 18
                             color: Colors.textOnSurface
                         }
                         StyledText {
@@ -587,4 +609,17 @@ Item {
             }
         }
     }
+
+    // ---- Pulled down out of the middle island (bar/IslandGestures.qml) ----
+    // The card grows on from the stretched island instead of from the
+    // island's rest size (MorphCard's openFrom*; a MorphCard without them
+    // leaves this be).
+    readonly property bool pullHook: morph.openFromHeight !== undefined
+    QtObject {
+        Component.onCompleted: if (root.pullHook) IslandState.peekHook = true
+    }
+    Binding { target: morph; property: "openFromWidth"; when: root.pullHook; value: IslandState.peeking ? IslandState.peekWidth : -1 }
+    Binding { target: morph; property: "openFromHeight"; when: root.pullHook; value: IslandState.peeking ? IslandState.peekHeight : -1 }
+    Binding { target: morph; property: "openFromRadius"; when: root.pullHook; value: IslandState.peeking ? IslandState.peekRadius : -1 }
+    Binding { target: morph; property: "openVelocity"; when: root.pullHook; value: IslandState.peeking ? IslandState.peekVelocity : 0 }
 }

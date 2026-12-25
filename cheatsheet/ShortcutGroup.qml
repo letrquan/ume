@@ -3,8 +3,12 @@ import qs.common
 
 // A titled group of shortcuts ("Windows", "Workspaces"…) on a soft card.
 // `shown` (0-1) slides it up and fades it in when the sheet opens.
+// Style.panelCalm: corners concentric with the sheet's (radiusPanel minus
+// its 16 px), the title and its symbol in the quiet text color.
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     // { title, rows }
     required property var group
@@ -37,15 +41,15 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 20
+        radius: root.calm ? Style.inner(Style.radiusPanel, 16) : 20
         color: Style.alpha(Colors.surfaceContainerHigh, 0.6)
     }
 
     Column {
         id: column
-        x: 14
+        x: root.calm ? 12 : 14
         y: 8
-        width: parent.width - 28
+        width: parent.width - x * 2
 
         Row {
             height: 28
@@ -54,14 +58,14 @@ Item {
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
                 name: root.symbol
-                size: 17
-                color: Colors.primary
+                size: root.calm ? Style.iconS : 17
+                color: root.calm ? Colors.textOnSurfaceVariant : Colors.primary
             }
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.group.title
                 role: "label"
-                color: Colors.primary
+                color: root.calm ? Colors.textOnSurfaceVariant : Colors.primary
             }
         }
 

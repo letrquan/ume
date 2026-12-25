@@ -41,6 +41,9 @@ Column {
     }
 
     function status(d) {
+        const step = BtActions.step(d);
+        if (step !== "")
+            return step === "pair" ? "Pairing…" : "Connecting…";
         if (d.state === BluetoothDeviceState.Connecting)
             return "Connecting…";
         if (d.state === BluetoothDeviceState.Disconnecting)
@@ -48,6 +51,9 @@ Column {
         if (d.pairing)
             return "Pairing…";
         const battery = d.batteryAvailable ? "  ·  " + Math.round(d.battery * 100) + "%" : "";
+        const problem = BtActions.problem(d);
+        if (problem !== "" && !d.connected)
+            return problem;
         return (d.connected ? "Connected" : d.paired ? "Saved" : "New") + battery;
     }
 
@@ -124,8 +130,9 @@ Column {
                     icon: root.deviceIcon(d)
                     label: d.name
                     detail: root.status(d)
+                    detailColor: BtActions.problem(d) !== "" && !d.connected && !BtActions.busy(d) ? Colors.error : "transparent"
                     current: d.connected
-                    busy: d.state === BluetoothDeviceState.Connecting || d.pairing
+                    busy: d.state === BluetoothDeviceState.Connecting || d.pairing || BtActions.busy(d)
                     onClicked: ControlState.useDevice(d)
                 }
             }

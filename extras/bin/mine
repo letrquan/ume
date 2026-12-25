@@ -119,10 +119,10 @@ running() {
 }
 
 # qs uses jemalloc, not glibc malloc (so MALLOC_ARENA_MAX does nothing).
-# MALLOC_CONF: 2 arenas instead of 32 (8 CPUs x 4), a background thread
-# that gives freed memory back while the shell is idle, and give it back
-# after 1 s instead of 10 s. Overview open/close test: 127 -> 51 MB.
-malloc_conf="background_thread:true,narenas:2,dirty_decay_ms:1000"
+# MALLOC_CONF: 1 arena instead of 32 (8 CPUs x 4), a background thread
+# that gives freed memory back while the shell is idle, dirty decay 250 ms
+# and muzzy decay 0 ms so closed panels release heap back to the OS quickly.
+malloc_conf="background_thread:true,narenas:1,dirty_decay_ms:250,muzzy_decay_ms:0"
 # Through its keeper (scripts/shell-keeper.sh), which runs qs and starts it
 # again after a crash. setsid -f: on its own, so it outlives the terminal
 # or script that called this.
@@ -132,10 +132,10 @@ start() {
     [ -n "$(keeper_pid)" ] && return 0
     if [ ! -f "$keeper" ]; then
         # A shell tree from before the keeper.
-        MALLOC_CONF="$malloc_conf" qs -c "$shell_config" -n -d >/dev/null 2>&1
+        mesa_glthread=false MALLOC_CONF="$malloc_conf" qs -c "$shell_config" -n -d >/dev/null 2>&1
         return
     fi
-    MALLOC_CONF="$malloc_conf" setsid -f bash "$keeper" </dev/null >/dev/null 2>&1
+    mesa_glthread=false MALLOC_CONF="$malloc_conf" setsid -f bash "$keeper" </dev/null >/dev/null 2>&1
     # Until it's there, so a stop right after finds it.
     for _ in $(seq 20); do
         [ -n "$(keeper_pid)" ] && break

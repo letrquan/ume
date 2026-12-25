@@ -3,6 +3,7 @@ import qs.common
 
 // A thin slider like macOS menus have: a slim track, the filled part in the
 // accent color, a round knob. Drag, click anywhere, or scroll.
+// Style.panelCalm: the filled part in the text color (a level, not a state).
 Item {
     id: root
 
@@ -37,7 +38,7 @@ Item {
             height: parent.height
             width: 4 + (parent.width - 4) * root.shown
             radius: 2
-            color: root.muted ? Style.alpha(Colors.textOnSurface, 0.35) : Colors.primary
+            color: root.muted ? Style.alpha(Colors.textOnSurface, 0.35) : Style.panelCalm ? Style.alpha(Colors.textOnSurface, 0.88) : Colors.primary
             Behavior on color { ColorAnimation { duration: Motion.fast } }
         }
     }

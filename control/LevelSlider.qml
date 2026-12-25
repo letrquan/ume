@@ -3,8 +3,13 @@ import qs.common
 
 // A thick rounded slider (volume, mic, brightness). The filled part carries
 // the icon; click the icon to mute. Drag, click anywhere, or scroll.
+// With Style.ccModules the fill is the text color, not the accent (the
+// accent only marks what's on).
 Item {
     id: root
+
+    readonly property color fillColor: Style.ccModules ? Style.alpha(Colors.textOnSurface, 0.88) : Colors.primary
+    readonly property color onFill: Style.ccModules ? Colors.surface : Colors.textOnPrimary
 
     property real value: 0              // 0-1, from the system
     property string icon: ""
@@ -17,7 +22,27 @@ Item {
     // While dragging, show where the finger is, not the system's echo.
     property bool dragging: false
     property real dragValue: 0
-    readonly property real shown: Math.max(0, Math.min(1, dragging ? dragValue : value))
+    readonly property real shown: Math.max(0, Math.min(1, dragging ? dragValue : keyValue >= 0 ? keyValue : value))
+
+    // The keys (control/KeyNav.qml): ← → step it, Enter mutes. Steps
+    // follow on from the last one for a moment (the system's echo can lag
+    // behind a held key), and show at once.
+    readonly property string navKind: "slider"
+    property real keyValue: -1
+    function navStep(by) {
+        keyValue = Math.max(0, Math.min(1, (keyValue >= 0 ? keyValue : value) + by));
+        keyRest.restart();
+        moved(keyValue);
+    }
+    function navActivate() {
+        if (canMute)
+            iconClicked();
+    }
+    Timer {
+        id: keyRest
+        interval: 800
+        onTriggered: root.keyValue = -1
+    }
 
     implicitHeight: Style.ccSliderHeight
 
@@ -36,7 +61,7 @@ Item {
             height: parent.height
             width: parent.height + (parent.width - parent.height) * root.shown
             radius: height / 2
-            color: root.muted ? Style.alpha(Colors.textOnSurface, 0.28) : Colors.primary
+            color: root.muted ? Style.alpha(Colors.textOnSurface, 0.28) : root.fillColor
 
             Behavior on width {
                 enabled: !root.dragging
@@ -83,7 +108,7 @@ Item {
             width: parent.width - 8
             height: width
             radius: width / 2
-            color: Colors.textOnPrimary
+            color: root.onFill
             opacity: iconArea.containsMouse ? 0.12 : 0
             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
@@ -93,7 +118,7 @@ Item {
             name: root.icon
             size: 19
             fill: root.muted ? 0 : 1
-            color: root.muted ? Colors.textOnSurfaceVariant : Colors.textOnPrimary
+            color: root.muted ? Colors.textOnSurfaceVariant : root.onFill
         }
     }
 
@@ -105,6 +130,6 @@ Item {
         role: "label"
         font.features: ({ "tnum": 1 })
         // On the fill when it reaches the number.
-        color: fill.width > parent.width - 52 && !root.muted ? Colors.textOnPrimary : Colors.textOnSurfaceVariant
+        color: fill.width > parent.width - 52 && !root.muted ? root.onFill : Colors.textOnSurfaceVariant
     }
 }

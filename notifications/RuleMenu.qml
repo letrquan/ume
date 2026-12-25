@@ -7,8 +7,12 @@ import qs.services
 //   ( 🔕 Mute Grab )  ( 📥 List only )  ( ✕ )      "List only": no popup or sound
 // The choice is kept in Style.notifRules (Notifs.setRule); Settings →
 // Notifications lists the apps with a rule and takes it away again.
+// `calm` (set by the list's cards with Style.panelCalm): grey pills. The
+// island's popup (IslandCard) leaves it off and keeps its own look.
 Flow {
     id: root
+
+    property bool calm: false
 
     required property string app
     // Something was picked, or ✕: the card closes the menu.
@@ -18,7 +22,7 @@ Flow {
     // A long app name is cut short on the button.
     readonly property string shortApp: app.length > 24 ? app.substring(0, 23) + "…" : app
 
-    spacing: 6
+    spacing: calm ? 8 : 6
 
     Repeater {
         model: [
@@ -47,12 +51,12 @@ Flow {
             Rectangle {
                 anchors.fill: parent
                 radius: height / 2
-                color: Colors.secondaryContainer
+                color: root.calm ? Style.alpha(Colors.textOnSurface, Style.fill(pill.containsMouse, pill.pressed)) : Colors.secondaryContainer
                 Rectangle {
                     anchors.fill: parent
                     radius: parent.radius
                     color: Colors.textOnSurface
-                    opacity: pill.pressed ? Style.pressTint : pill.containsMouse ? Style.hoverTint : 0
+                    opacity: root.calm ? 0 : pill.pressed ? Style.pressTint : pill.containsMouse ? Style.hoverTint : 0
                     Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                 }
             }
@@ -64,14 +68,14 @@ Flow {
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
                     name: pill.modelData.icon
-                    size: 15
-                    color: Colors.textOnSecondaryContainer
+                    size: root.calm ? Style.iconS : 15
+                    color: root.calm ? Colors.textOnSurface : Colors.textOnSecondaryContainer
                 }
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
                     text: pill.modelData.text
                     role: "label"
-                    color: Colors.textOnSecondaryContainer
+                    color: root.calm ? Colors.textOnSurface : Colors.textOnSecondaryContainer
                 }
             }
         }

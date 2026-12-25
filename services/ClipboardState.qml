@@ -26,6 +26,8 @@ Singleton {
     }
 
     function show(want) {
+        // (Style.motionFromSource: an open card turns into this one, MorphSwap.)
+        MorphSwap.begin();
         LauncherState.close();          // they share the middle island
         CalendarState.close();
         NowPlayingState.close();
@@ -36,6 +38,7 @@ Singleton {
         open = true;
         screen = Monitors.panelScreen(want, mapped ? screen : "");
         mapped = true;
+        MorphSwap.end();
     }
 
     function close() {

@@ -17,8 +17,9 @@ import qs.services
 //      │         ( Reply to Minh…            ➤ )  │   ← after Reply
 //      ╰─────────────────── ──── ─────────────────╯   ← time left
 //
-// Click: the app's default action. Drag up: dismiss. Hover: stay, and read
-// the whole text. Reply (chat apps that allow it): a field opens in the
+// Click: the app's default action. Drag up: dismiss (Style.notifFling: a
+// flick up or sideways sends it to the list, see "Fling" below). Hover:
+// stay, and read the whole text. Reply (chat apps that allow it): a field opens in the
 // card and the keyboard goes there; Enter sends, Esc closes it. When several arrive they take turns: the old one leaves
 // upward while the next comes up from below and the card resizes.
 // Right-click: mute the app, or list only (RuleMenu). "×3": it came 3 times.
@@ -41,6 +42,9 @@ Item {
     readonly property alias cardItem: morph.card
     readonly property bool hovered: hover.hovered
     readonly property bool revealed: morph.revealed
+    // Its buttons, the reply field and the menu: no flick starts there
+    // (Style.notifFling; see Fling.qml's keepOff).
+    readonly property var keepOff: [tools, buttonRow, replyField, ruleMenu]
 
     // ---- What is on the card -----------------------------------------------------
     // `shown` stays on the last notification while shrinking back.
@@ -60,18 +64,18 @@ Item {
     property bool menuOpen: false
     // Waiting from the same app as the one showing (it included): "3 new".
     readonly property int sameApp: shown ? Notifs.popups.filter(p => (p.appName || "") === (shown.appName || "")).length : 0
-    readonly property int timeout: !e || critical || e.timeout === 0 ? 0
-                                 : e.timeout > 0 ? e.timeout : Style.notifTimeout
+    readonly property int timeout: timeoutOf(e)
+    // ms on the card before it goes (0 = until answered: critical, or the
+    // app asked for no timeout).
+    function timeoutOf(x) {
+        return !x || x.urgency === NotificationUrgency.Critical || x.timeout === 0 ? 0
+             : x.timeout > 0 ? x.timeout : Style.notifTimeout;
+    }
 
     readonly property real cardWidth: Math.max(Style.notifWidth, startWidth)
     readonly property real cardHeight: Math.min(Style.notifMaxHeight + (replyOpen ? 46 : menuOpen ? 40 : 0), content.implicitHeight + 30)
 
-    onOpenChanged: {
-        timer.stop();
-        remaining = 1;
-        if (open && timeout > 0)
-            timer.restart();
-    }
+    onOpenChanged: armTimer()
 
     onEntryChanged: {
         if (!entry)
@@ -91,10 +95,20 @@ Item {
 
     onShownChanged: {
         menuOpen = false;
+        armTimer();
+    }
+    // From `shown` itself: in these handlers `timeout` (via `e`) can still be
+    // the previous card's, so a card after an alarm never timed out (it
+    // stayed in the island for good) and an alarm after a normal one went
+    // after 5 s.
+    function armTimer() {
         timer.stop();
         remaining = 1;
-        if (timeout > 0 && open)
+        const t = timeoutOf(shown);
+        if (open && t > 0) {
+            timer.duration = t;
             timer.restart();
+        }
     }
 
     // Next notification: the old content leaves upward, the new one comes
@@ -125,7 +139,7 @@ Item {
         property: "remaining"
         from: 1
         to: 0
-        duration: Math.max(1, root.timeout)
+        duration: 1          // set by armTimer()
         paused: running && (root.hovered || root.replyOpen)
         onFinished: if (root.shown) Notifs.hidePopup(root.shown.key)
     }
@@ -144,6 +158,10 @@ Item {
         glassOpacity: Style.notifOpacity
         borderColor: root.critical ? Style.alpha(Colors.error, 0.8) : Style.islandBorder
         open: root.open
+        // Sideways with the flick (Style.notifFling; 0 at rest).
+        transform: Translate {
+            x: flingX.value
+        }
 
         HoverHandler {
             id: hover
@@ -160,11 +178,15 @@ Item {
             property bool dragging: false
 
             onPressed: mouse => {
+                dragging = false;
+                if (Style.notifFling)
+                    return;          // (the drag is flick's)
                 pullBack.stop();
                 startY = mouse.y + morph.pullY;
-                dragging = false;
             }
             onPositionChanged: mouse => {
+                if (Style.notifFling)
+                    return;
                 const dy = mouse.y + morph.pullY - startY;
                 if (dy < -6)
                     dragging = true;
@@ -172,12 +194,75 @@ Item {
                     morph.pullY = Math.min(0, dy) * 0.6;
             }
             onReleased: {
+                if (Style.notifFling)
+                    return;
                 const far = morph.pullY < -28;
                 pullBack.restart();
                 if (far && root.shown)
                     Notifs.dismiss(root.shown.key);
             }
             onClicked: if (!dragging && root.shown) Notifs.activate(root.shown.key)
+        }
+
+        // ---- Fling (Style.notifFling) -----------------------------------------------
+        // Drag it any way and it follows the hand (down only a little); let
+        // go after a flick up or sideways (past Motion.flingDistance, or
+        // faster than Motion.flingSpeed) and it goes to the list
+        // (Notifs.hidePopup: it shrinks back into the island as when its time
+        // is up). Either way it springs home with the hand's speed. Not from
+        // the buttons, the reply field or the menu.
+        DragHandler {
+            id: flick
+            target: null
+            enabled: Style.notifFling && root.shown !== null
+            property bool keptOff: false
+            dragThreshold: keptOff ? 30000 : 8    // (16-bit: see Fling.qml)
+            onGrabChanged: (transition, point) => {
+                if (transition === PointerDevice.GrabPassive)
+                    keptOff = within(point.scenePosition);
+            }
+            function within(scene: point): bool {
+                for (const i of root.keepOff) {
+                    if (!i || !i.visible || i.width <= 0 || i.height <= 0)
+                        continue;
+                    const p = i.mapFromItem(null, scene.x, scene.y);
+                    if (p.x >= 0 && p.y >= 0 && p.x <= i.width && p.y <= i.height)
+                        return true;
+                }
+                return false;
+            }
+            grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType
+            property HandSpeed hand: HandSpeed {}
+            onActiveChanged: {
+                if (active) {
+                    flingX.set(flingX.value);
+                    flingY.set(flingY.value);
+                    hand.reset();
+                    hand.add(activeTranslation.x, activeTranslation.y);
+                    return;
+                }
+                const v = hand.speed();
+                const sx = v.x, sy = v.y;
+                const x = flingX.value, y = flingY.value;
+                const up = y < -40 || sy < -Motion.flingSpeed;
+                const aside = Math.abs(x) > Motion.flingDistance || Math.abs(sx) > Motion.flingSpeed;
+                if ((up || aside) && root.shown)
+                    Notifs.hidePopup(root.shown.key);
+                flingX.to(0, sx);
+                flingY.to(0, sy);
+            }
+            onCentroidChanged: {
+                if (!active)
+                    return;
+                const t = activeTranslation;
+                flingX.set(t.x);
+                flingY.set(t.y < 0 ? t.y : t.y * 0.3);
+                hand.add(t.x, t.y);
+            }
+            onCanceled: {
+                flingX.to(0);
+                flingY.to(0);
+            }
         }
 
         // Right-click (the MouseArea above takes only the left button).
@@ -201,6 +286,27 @@ Item {
             duration: Motion.normal
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Motion.emphasizedDecel
+        }
+
+        // The flick's springs (Motion.flingBack*), and where they draw it.
+        SpringValue {
+            id: flingX
+            k: Motion.flingBackK
+            c: Motion.flingBackC
+            epsilon: 0.05
+        }
+        SpringValue {
+            id: flingY
+            k: Motion.flingBackK
+            c: Motion.flingBackC
+            epsilon: 0.05
+        }
+        Binding {
+            target: morph
+            property: "pullY"
+            value: flingY.value
+            when: Style.notifFling
+            restoreMode: Binding.RestoreNone
         }
 
         Row {
@@ -239,8 +345,8 @@ Item {
                 Shape {
                     anchors.fill: parent
                     visible: (root.e?.image ?? "") === ""
-                    shape: root.critical ? "Cookie4Sided" : "Cookie9Sided"
-                    color: root.critical ? Colors.errorContainer : Colors.primaryContainer
+                    shape: Style.dots ? "Circle" : root.critical ? "Cookie4Sided" : "Cookie9Sided"
+                    color: Style.dots ? (root.critical ? Colors.primary : Style.dotButton) : root.critical ? Colors.errorContainer : Colors.primaryContainer
                     rotation: root.revealed ? 0 : -60
 
                     Behavior on rotation {
@@ -264,7 +370,9 @@ Item {
                     name: root.e?.appName ?? ""
                     tiled: badge && Style.appIconStyle !== "plain"
                     letterTile: badge
-                    letterColor: root.critical ? Colors.textOnErrorContainer : Colors.textOnPrimaryContainer
+                    monoFill: badge ? 0.8 : 0.86
+                    monoColor: !badge && root.critical ? Colors.textOnPrimary : Colors.textOnSurface
+                    letterColor: root.critical ? (Style.dots ? Colors.textOnPrimary : Colors.textOnErrorContainer) : Colors.textOnPrimaryContainer
                 }
 
                 Icon {
@@ -272,7 +380,7 @@ Item {
                     visible: (root.e?.image ?? "") === "" && (root.e?.icon ?? "") === ""
                     name: root.critical ? "priority_high" : "notifications"
                     size: 22
-                    color: root.critical ? Colors.textOnErrorContainer : Colors.textOnPrimaryContainer
+                    color: root.critical ? (Style.dots ? Colors.textOnPrimary : Colors.textOnErrorContainer) : Colors.textOnPrimaryContainer
                 }
             }
 
@@ -292,7 +400,7 @@ Item {
                               + (root.sameApp > 1 ? root.sameApp + " new" : Notifs.ago(root.e?.time ?? Date.now()))
                               + ((root.e?.count ?? 1) > 1 ? "  ·  ×" + root.e.count : "")
                         role: "caption"
-                        color: root.critical ? Colors.error : Colors.primary
+                        color: Style.dots ? Colors.textOnSurfaceVariant : root.critical ? Colors.error : Colors.primary
                         elide: Text.ElideRight
                     }
 
@@ -373,6 +481,7 @@ Item {
                 // The app's buttons: the first one filled, the rest soft.
                 // Reply (if the app takes answers here) comes first.
                 Flow {
+                    id: buttonRow
                     width: parent.width
                     visible: root.buttons.length > 0 || root.canReply
                     topPadding: 8

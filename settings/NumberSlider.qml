@@ -5,8 +5,12 @@ import qs.common
 // center's sliders: a rounded track, the filled part a pill with a dot at
 // its end, and the value written next to it. Snaps to `step`. Drag, click
 // anywhere on the track, or scroll.
+// Style.panelCalm: the filled part in the text color (a level, not a
+// state), the track in the scale's grey fills.
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     property real value: 0
     property real from: 0
@@ -60,11 +64,13 @@ Item {
 
         Rectangle {
             id: track
+            visible: !Style.dots
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width
             height: 16
             radius: height / 2
-            color: Style.alpha(Colors.textOnSurface, mouse.containsMouse || mouse.pressed ? 0.16 : 0.12)
+            color: Style.alpha(Colors.textOnSurface, root.calm ? (mouse.containsMouse || mouse.pressed ? Style.fillPressed : Style.fillHover)
+                : mouse.containsMouse || mouse.pressed ? 0.16 : 0.12)
             Behavior on color { ColorAnimation { duration: Motion.fast } }
 
             Rectangle {
@@ -72,7 +78,7 @@ Item {
                 height: parent.height
                 width: parent.height + (parent.width - parent.height) * root.fraction
                 radius: height / 2
-                color: Colors.primary
+                color: root.calm ? Style.alpha(Colors.textOnSurface, 0.88) : Colors.primary
 
                 Behavior on width {
                     enabled: !root.dragging
@@ -87,11 +93,24 @@ Item {
                     width: size
                     height: size
                     radius: size / 2
-                    color: Colors.textOnPrimary
+                    color: root.calm ? Colors.surface : Colors.textOnPrimary
                     Behavior on size {
                         NumberAnimation { duration: Motion.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.fastSpatial }
                     }
                 }
+            }
+        }
+
+        // Dots: a row of them and a round knob, like the control center's.
+        Loader {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            active: Style.dots
+            sourceComponent: DotRow {
+                value: root.fraction
+                knob: mouse.pressed ? 9 : 8
+                spacing: 9
+                implicitHeight: 20
             }
         }
 

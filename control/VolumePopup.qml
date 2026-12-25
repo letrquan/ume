@@ -9,6 +9,8 @@ import qs.services
 // It grows out of the bar's speaker icon, sits right under it (kept inside
 // the screen) and shrinks back into the icon when it closes.
 // Everything changes through ControlState (MINE_CC_DRYRUN=1 only prints).
+// Style.panelCalm: corners radiusL (rows radiusS), levels in the text color
+// (SlimSlider), grey fills, symbols iconM, 8 px in; ✓ stays the accent.
 Item {
     id: root
 
@@ -18,6 +20,12 @@ Item {
 
     // Back in the icon and hidden: the window can go now.
     readonly property bool settled: !open && t === 0
+    // Closed while still growing (springs): the window keeps the keyboard
+    // until it turns back (letting go pauses the animations for a couple of
+    // frames; at the turn nothing moves). See MorphCard.
+    readonly property bool keepKeys: !open && spring.moving && spring.velocity > 0
+    readonly property bool deferKeys: open && reopening
+    property bool reopening: false
 
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var source: Pipewire.defaultAudioSource
@@ -35,14 +43,43 @@ Item {
     // The card's height eases on its own, so apps coming and going glide.
     property real toHeight: content.implicitHeight + 2 * pad
     Behavior on toHeight {
+        enabled: !Style.motionSprings
         NumberAnimation { duration: Motion.resize; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.emphasized }
     }
+    // Style.motionSprings: the height glides on a stiff spring instead.
+    readonly property real shownHeight: Style.motionSprings ? heightSpring.value : toHeight
+    SpringValue {
+        id: heightSpring
+        k: Motion.springResizeK
+        c: Motion.springResizeC
+        epsilon: 0.25
+    }
+    onToHeightChanged: {
+        if (!Style.motionSprings)
+            return;
+        if (root.t > 0)
+            heightSpring.to(toHeight);
+        else
+            heightSpring.set(toHeight);
+    }
+    Component.onCompleted: heightSpring.set(toHeight)
     readonly property int pad: 12
 
     // 0 = the icon, 1 = the card.
     property real t: 0
     onOpenChanged: {
         morph.stop();
+        // Style.motionSprings: on a spring, so going back on the way turns
+        // around at once (it lands in the icon, never past it).
+        if (Style.motionSprings) {
+            if (!spring.moving && spring.value !== t)
+                spring.set(t);
+            if (open && t === 0)
+                heightSpring.set(toHeight);
+            reopening = open && spring.moving && spring.velocity < 0;
+            spring.to(open ? 1 : 0);
+            return;
+        }
         morph.to = open ? 1 : 0;
         morph.duration = open ? Motion.morphIn : Motion.morphOut;
         morph.start();
@@ -53,6 +90,14 @@ Item {
         property: "t"
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Motion.emphasized
+    }
+    SpringValue {
+        id: spring
+        k: target > 0.5 ? Motion.springMorphK : Motion.springBackK
+        c: target > 0.5 ? Motion.springMorphC : Motion.springBackC
+        overshoot: target > 0.5
+        onValueChanged: root.t = value
+        onVelocityChanged: if (velocity >= 0) root.reopening = false
     }
 
     function lerp(a, b) {
@@ -79,7 +124,7 @@ Item {
         x: root.lerp(root.from.x, root.toX)
         y: root.lerp(root.from.y, root.toY)
         width: root.lerp(root.from.width, root.toWidth)
-        height: root.lerp(root.from.height, root.toHeight)
+        height: root.lerp(root.from.height, root.shownHeight)
         // Fades in over the first bit, so it doesn't start as a solid pill
         // over the icon.
         opacity: Math.min(1, root.t * 5)
@@ -87,8 +132,8 @@ Item {
 
         Glass {
             anchors.fill: parent
-            radius: root.lerp(root.from.height / 2, Style.volumePopupRadius)
-            color: Style.alpha(Colors.surfaceContainer, root.lerp(Style.islandOpacity, Style.ccOpacity))
+            radius: root.lerp(root.from.height / 2, Style.panelCalm ? Style.radiusL : Style.volumePopupRadius)
+            color: Style.pane(Style.islandOpacity + (Style.ccOpacity - Style.islandOpacity) * Math.min(1, root.t))
         }
 
         // The content: clipped to the card, slides in near the end of the
@@ -124,14 +169,14 @@ Item {
                     height: 26
 
                     StyledText {
-                        x: 6
+                        x: Style.panelCalm ? 8 : 6
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Sound"
                         role: "title"
                     }
                     StyledText {
                         anchors.right: parent.right
-                        anchors.rightMargin: 6
+                        anchors.rightMargin: Style.panelCalm ? 8 : 6
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.muted ? "Muted" : Math.round(root.volume * 100) + "%"
                         font.features: ({ "tnum": 1 })
@@ -206,7 +251,7 @@ Item {
                         anchors.left: micIcon.right
                         anchors.right: micPercent.left
                         anchors.leftMargin: 2
-                        anchors.rightMargin: 6
+                        anchors.rightMargin: Style.panelCalm ? 8 : 6
                         anchors.verticalCenter: parent.verticalCenter
                         value: root.source?.audio?.volume ?? 0
                         muted: root.source?.audio?.muted ?? false
@@ -215,7 +260,7 @@ Item {
                     StyledText {
                         id: micPercent
                         anchors.right: parent.right
-                        anchors.rightMargin: 6
+                        anchors.rightMargin: Style.panelCalm ? 8 : 6
                         anchors.verticalCenter: parent.verticalCenter
                         width: 34
                         horizontalAlignment: Text.AlignRight
@@ -265,14 +310,15 @@ Item {
 
                             Rectangle {
                                 anchors.fill: parent
-                                radius: 8
+                                radius: Style.panelCalm ? Style.radiusS : 8
                                 color: Colors.textOnSurface
-                                opacity: appIcon.pressed ? Style.pressTint : appIcon.containsMouse ? Style.hoverTint : 0
+                                opacity: Style.panelCalm ? Style.hoverFill(appIcon.containsMouse, appIcon.pressed)
+                                    : appIcon.pressed ? Style.pressTint : appIcon.containsMouse ? Style.hoverTint : 0
                                 Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                             }
                             AppIcon {
                                 anchors.centerIn: parent
-                                implicitSize: 22
+                                implicitSize: Style.panelCalm ? Style.iconL : 22
                                 source: AppAudio.appsLoaded >= 0 ? AppAudio.icon(app.modelData) : ""
                                 name: AppAudio.name(app.modelData)
                                 opacity: app.appMuted ? 0.4 : 1
@@ -282,7 +328,7 @@ Item {
                             anchors.left: appIcon.right
                             anchors.right: appPercent.left
                             anchors.leftMargin: 2
-                            anchors.rightMargin: 6
+                            anchors.rightMargin: Style.panelCalm ? 8 : 6
                             anchors.verticalCenter: parent.verticalCenter
                             value: app.modelData?.audio?.volume ?? 0
                             muted: app.appMuted
@@ -291,7 +337,7 @@ Item {
                         StyledText {
                             id: appPercent
                             anchors.right: parent.right
-                            anchors.rightMargin: 6
+                            anchors.rightMargin: Style.panelCalm ? 8 : 6
                             anchors.verticalCenter: parent.verticalCenter
                             width: 34
                             horizontalAlignment: Text.AlignRight
@@ -309,8 +355,8 @@ Item {
                     height: 13
 
                     Rectangle {
-                        x: 6
-                        width: parent.width - 12
+                        x: Style.panelCalm ? 8 : 6
+                        width: parent.width - (Style.panelCalm ? 16 : 12)
                         height: 1
                         anchors.verticalCenter: parent.verticalCenter
                         color: Style.alpha(Colors.textOnSurface, 0.1)
@@ -331,7 +377,7 @@ Item {
 
     // A small grey section title, like macOS menus.
     component SectionLabel: StyledText {
-        leftPadding: 6
+        leftPadding: Style.panelCalm ? 8 : 6
         topPadding: 8
         bottomPadding: 3
         role: "label"
@@ -353,13 +399,14 @@ Item {
             anchors.fill: parent
             radius: width / 2
             color: Colors.textOnSurface
-            opacity: soft.pressed ? Style.pressTint : soft.containsMouse ? Style.hoverTint : 0
+            opacity: Style.panelCalm ? Style.hoverFill(soft.containsMouse, soft.pressed)
+                : soft.pressed ? Style.pressTint : soft.containsMouse ? Style.hoverTint : 0
             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
         Icon {
             anchors.centerIn: parent
             name: soft.name
-            size: 18
+            size: Style.panelCalm ? Style.iconM : 18
             color: Colors.textOnSurfaceVariant
         }
     }
@@ -376,13 +423,14 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            radius: 8
+            radius: Style.panelCalm ? Style.radiusS : 8
             color: Colors.textOnSurface
-            opacity: row.pressed ? Style.pressTint : row.containsMouse ? Style.hoverTint : 0
+            opacity: Style.panelCalm ? Style.hoverFill(row.containsMouse, row.pressed)
+                : row.pressed ? Style.pressTint : row.containsMouse ? Style.hoverTint : 0
             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
         Icon {
-            x: 6
+            x: Style.panelCalm ? 8 : 6
             anchors.verticalCenter: parent.verticalCenter
             visible: row.checked
             name: "check"
@@ -390,7 +438,7 @@ Item {
             color: Colors.primary
         }
         StyledText {
-            x: row.plain ? 8 : 28
+            x: row.plain ? 8 : Style.panelCalm ? 32 : 28
             width: parent.width - x - 8
             anchors.verticalCenter: parent.verticalCenter
             text: row.label

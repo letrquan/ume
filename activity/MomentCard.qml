@@ -95,7 +95,7 @@ Item {
     readonly property real wantWidth: Math.max(startWidth, Math.min(Style.activityMaxWidth, content.implicitWidth + pad * 2 + 8))
     property real cardWidth: wantWidth
     Behavior on cardWidth {
-        enabled: root.revealed
+        enabled: root.revealed && !Style.motionSprings    // (springs: MorphCard glides it)
         NumberAnimation { duration: Motion.resize; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.gentle }
     }
 
@@ -114,6 +114,9 @@ Item {
         // A short way to go: quick, so the empty pill on the way back is brief.
         durationIn: 400
         durationOut: 300
+        // Springs: stiffer, for the same reason.
+        springK: Motion.springSmallK
+        springC: Motion.springSmallC
         open: root.open
 
         HoverHandler {

@@ -34,19 +34,22 @@ MouseArea {
 
     implicitHeight: 32
     hoverEnabled: true
+    // Style.panelCalm: the row's corners radiusS, grey hover fills, symbols
+    // iconS, 8 px in.
+    readonly property bool calm: Style.panelCalm
 
     Rectangle {
         anchors.fill: parent
-        radius: 12
+        radius: root.calm ? Style.radiusS : 12
         color: Colors.textOnSurface
-        opacity: root.containsMouse && root.proc ? Style.hoverTint : 0
+        opacity: root.calm ? (root.containsMouse && root.proc ? Style.fillHover : 0) : root.containsMouse && root.proc ? Style.hoverTint : 0
         Behavior on opacity { NumberAnimation { duration: Motion.fast } }
     }
 
     // ---- icon + name ----------------------------------------------------------------
     Item {
         id: iconBox
-        x: 6
+        x: root.calm ? 8 : 6
         anchors.verticalCenter: parent.verticalCenter
         width: 22
         height: 22
@@ -62,12 +65,12 @@ MouseArea {
             anchors.fill: parent
             visible: root.entry === null && root.proc !== null
             radius: width / 2
-            color: Style.alpha(Colors.textOnSurface, 0.08)
+            color: Style.dots ? "transparent" : Style.alpha(Colors.textOnSurface, root.calm ? Style.fillHover : 0.08)
 
             Icon {
                 anchors.centerIn: parent
                 name: root.proc?.user === "root" ? "settings" : "terminal"
-                size: 14
+                size: root.calm ? Style.iconS : 14
                 color: Colors.textOnSurfaceVariant
             }
         }
@@ -148,14 +151,14 @@ MouseArea {
             anchors.fill: parent
             radius: height / 2
             color: root.askingHere ? Colors.error : Colors.textOnSurface
-            opacity: root.askingHere ? 1 : endButton.containsMouse ? Style.pressTint : 0
+            opacity: root.askingHere ? 1 : endButton.containsMouse ? (root.calm ? Style.hoverFill(true, endButton.pressed) : Style.pressTint) : 0
             Behavior on color { ColorAnimation { duration: Motion.fast } }
         }
         Icon {
             anchors.centerIn: parent
             visible: !root.askingHere
             name: "close"
-            size: 14
+            size: root.calm ? Style.iconS : 14
             color: endButton.containsMouse ? Colors.error : Colors.textOnSurfaceVariant
         }
         StyledText {

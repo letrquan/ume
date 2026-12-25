@@ -14,6 +14,7 @@ Item {
     property real radius: 22
 
     RectangularShadow {
+        visible: !Style.dots
         anchors.fill: glass
         radius: glass.radius
         offset.y: 3

@@ -17,6 +17,8 @@ Text {
     color: Colors.textOnSurface
     font.family: Style.font
     font.pixelSize: Style.textSize(role)
+    // (The dots look's font isn't a variable one: Medium, always.)
+    font.weight: Style.dots ? Font.Medium : Font.Normal
     font.variableAxes: ({ "wght": weight, "ROND": 100 })
     verticalAlignment: Text.AlignVCenter
     renderType: Text.NativeRendering

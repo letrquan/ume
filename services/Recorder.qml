@@ -79,7 +79,8 @@ Singleton {
             return;
         }
         starting = true;
-        monitors.running = true;        // → begin(["-o", <focused screen>])
+        const name = Monitors.panelScreen();
+        begin(name !== "" ? ["-o", name] : []);
     }
 
     // From a panel that closes first (the control center): once it's gone,
@@ -223,30 +224,14 @@ Singleton {
         onTriggered: root.begin(where)
     }
 
-    // Which screen has focus (mango).
+    // Is VA-API there (for Style.recordHardware)? Probed only when enabled.
+    property bool hardwareProbed: false
     Process {
-        id: monitors
-        command: ["mmsg", "get", "all-monitors"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let name = "";
-                try {
-                    const list = JSON.parse(text).monitors ?? [];
-                    name = (list.find(o => o.active) ?? list[0])?.name ?? "";
-                } catch (e) {}
-                // wf-recorder asks on the terminal when there are several
-                // screens and no -o: never let it.
-                if (name === "")
-                    name = Quickshell.screens[0]?.name ?? "";
-                root.begin(name !== "" ? ["-o", name] : []);
-            }
-        }
-    }
-
-    // Is VA-API there (for Style.recordHardware)?
-    Process {
-        running: true
+        running: Style.recordHardware && !root.hardwareProbed
         command: ["test", "-e", root.gpu]
-        onExited: code => root.hardware = code === 0
+        onExited: code => {
+            root.hardware = code === 0;
+            root.hardwareProbed = true;
+        }
     }
 }

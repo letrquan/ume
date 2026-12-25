@@ -20,8 +20,12 @@ import qs.services
 //
 // Esc or a click outside closes it; C / M sort the apps. Plain QtQuick
 // (plus SysStats and SysmonState), so it can be previewed.
+// Style.panelCalm: rings, graph, the sort and btop in the text colors (red
+// still warns), symbols iconS, labels 8 px in like the rows.
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     // Where the island it grows out of is (left | center | right) and how
     // wide it is right now: where we start and end.
@@ -33,6 +37,10 @@ Item {
     readonly property bool covering: morph.covering
     // Fully back in the island: the window can go.
     readonly property bool settled: morph.settled
+    // Closed while still growing: the window keeps the keyboard until it
+    // turns; opened again while shrinking: takes it once it turns (MorphCard).
+    readonly property bool keepKeys: morph.keepKeys
+    readonly property bool deferKeys: morph.deferKeys
     readonly property alias cardItem: morph.card
 
     signal closeRequested()
@@ -40,8 +48,8 @@ Item {
     readonly property real pad: 16
     readonly property real inner: Style.sysmonWidth - pad * 2
     // The app list's columns (ProcessRow uses the same).
-    readonly property real cpuColumn: 52
-    readonly property real memColumn: 52
+    readonly property real cpuColumn: Style.dots ? 58 : 52
+    readonly property real memColumn: Style.dots ? 74 : 52
     readonly property real endColumn: 28
     // Listening ports shown before "+N more".
     readonly property int listenRows: 6
@@ -119,6 +127,8 @@ Item {
         radius: Style.sysmonRadius
         glassOpacity: Style.sysmonOpacity
         open: root.open
+        // Style.motionFromSource: turns into the next panel opened over it, and back.
+        swaps: true
 
         // Clicks on the card stay on the card.
         MouseArea {
@@ -202,12 +212,13 @@ Item {
             // ---- CPU graph (the hovered ring's detail floats over it) --------------------
             Item {
                 width: parent.width
-                height: 56
+                height: Style.dots ? 68 : 56
 
                 Graph {
                     anchors.fill: parent
+                    anchors.topMargin: Style.dots ? 26 : 0
                     values: SysStats.cpuHistory
-                    color: SysStats.cpu * 100 >= Style.statsWarnCpu ? Colors.error : Colors.primary
+                    color: SysStats.cpu * 100 >= Style.statsWarnCpu && !Style.dots ? Colors.error : root.calm ? Colors.textOnSurface : Colors.primary
                 }
 
                 StyledText {
@@ -261,7 +272,7 @@ Item {
 
                     StyledText {
                         anchors.left: parent.left
-                        anchors.leftMargin: 6
+                        anchors.leftMargin: root.calm ? 8 : 6
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Apps"
                         role: "label"
@@ -331,7 +342,7 @@ Item {
 
                     StyledText {
                         anchors.left: parent.left
-                        anchors.leftMargin: 6
+                        anchors.leftMargin: root.calm ? 8 : 6
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Listening"
                         role: "label"
@@ -339,7 +350,7 @@ Item {
                     }
                     StyledText {
                         anchors.right: parent.right
-                        anchors.rightMargin: 6
+                        anchors.rightMargin: root.calm ? 8 : 6
                         anchors.verticalCenter: parent.verticalCenter
                         visible: SysmonState.listening.length > root.listenRows
                         text: "+" + (SysmonState.listening.length - root.listenRows) + " more"
@@ -369,9 +380,9 @@ Item {
 
                 Row {
                     anchors.left: parent.left
-                    anchors.leftMargin: 6
+                    anchors.leftMargin: root.calm ? 8 : 6
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 14
+                    spacing: root.calm ? 16 : 14
 
                     Speed {
                         arrow: "arrow_downward"
@@ -398,13 +409,13 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "btop"
                         role: "label"
-                        color: Colors.primary
+                        color: root.calm ? Colors.textOnSurface : Colors.primary
                     }
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
                         name: "arrow_outward"
-                        size: 14
-                        color: Colors.primary
+                        size: root.calm ? Style.iconS : 14
+                        color: root.calm ? Colors.textOnSurface : Colors.primary
                     }
                 }
             }
@@ -434,7 +445,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 name: "arrow_drop_down"
                 size: 16
-                color: Colors.primary
+                color: Style.panelCalm ? Colors.textOnSurface : Colors.primary
                 opacity: header.chosen ? 1 : 0
             }
             StyledText {
@@ -442,7 +453,7 @@ Item {
                 text: header.label
                 role: "caption"
                 weight: header.chosen ? 700 : 600
-                color: header.chosen ? Colors.primary : header.containsMouse ? Colors.textOnSurface : Colors.textOnSurfaceVariant
+                color: header.chosen ? (Style.panelCalm ? Colors.textOnSurface : Colors.primary) : header.containsMouse ? Colors.textOnSurface : Colors.textOnSurfaceVariant
                 Behavior on color { ColorAnimation { duration: Motion.fast } }
             }
         }
@@ -457,7 +468,7 @@ Item {
         Icon {
             anchors.verticalCenter: parent.verticalCenter
             name: parent.arrow
-            size: 14
+            size: Style.panelCalm ? Style.iconS : 14
             color: Colors.textOnSurfaceVariant
         }
         StyledText {

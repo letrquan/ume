@@ -14,6 +14,9 @@ DesktopCard {
     // The player the whole shell shows (common/Players.qml).
     readonly property var player: Players.active
     readonly property bool wanted: player !== null && (player.trackTitle ?? "") !== ""
+    // On the desktop now: with Style.desktopMusicWhen "lyrics" only while
+    // the song has timed lyrics to show.
+    readonly property bool shownNow: wanted && (Style.desktopMusicWhen !== "lyrics" || lyricMode)
     readonly property bool playing: player?.isPlaying ?? false
     readonly property real length: player?.length ?? 0
     property real position: 0

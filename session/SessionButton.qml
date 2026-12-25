@@ -5,8 +5,12 @@ import qs.common
 // Resting: a soft circle. Selected (keys or hover): it morphs into its own
 // shape in the accent color and turns a little. Armed (restart, shut down
 // and log out ask twice): a red burst with a ring that runs out.
+// Style.panelCalm: resting, a grey circle of the scale's fills; a 32 px
+// symbol.
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     required property var action
     required property int index
@@ -53,6 +57,7 @@ Item {
             shape: root.armed ? "SoftBurst" : root.selected ? root.action.shape : "Circle"
             color: root.armed ? Colors.error
                  : root.selected ? Colors.primary
+                 : root.calm ? Style.alpha(Colors.textOnSurface, Style.fillHover)
                  : Style.alpha(Colors.surfaceContainerHighest, 0.9)
             rotation: root.armed ? 30 : root.selected ? 15 : 0
 
@@ -88,7 +93,7 @@ Item {
         Icon {
             anchors.centerIn: parent
             name: root.action.icon
-            size: Style.sessionButtonSize * 0.36
+            size: root.calm ? 32 : Style.sessionButtonSize * 0.36
             color: root.armed ? Colors.textOnError
                  : root.selected ? Colors.textOnPrimary
                  : Colors.textOnSurface
@@ -103,7 +108,7 @@ Item {
             width: 20
             height: 20
             radius: 10
-            color: Style.alpha(Colors.surfaceContainer, 0.85)
+            color: Style.pane(0.85)
             border.width: 1
             border.color: Style.alpha(Colors.textOnSurface, 0.15)
             opacity: root.selected || root.armed ? 0 : 1

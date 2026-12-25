@@ -14,7 +14,11 @@ Item {
 
     property var item: null          // DockState item while the card is out
     property bool capture: true      // false: icons instead of pictures (previews)
-    readonly property bool shown: item !== null
+    // True when hosted in a freshly created LazyLoader window so it still
+    // animates 0 -> 1 on its first frame instead of popping in.
+    property bool animateIn: false
+    property bool entered: !animateIn
+    readonly property bool shown: item !== null && entered
     readonly property bool hovered: hover.hovered
 
     // A window was picked: DockView puts the card away.
@@ -25,6 +29,12 @@ Item {
     onItemChanged: if (item) held = item
     // Faded out: let the pictures go.
     onVisibleChanged: if (!visible && !item) held = null
+    Component.onCompleted: {
+        if (item)
+            held = item;
+        if (animateIn)
+            Qt.callLater(() => entered = true);
+    }
 
     // At most 6 windows, fewer if their pictures wouldn't fit across the
     // screen (big Style.dockPreviewSize); more show as "+N".
@@ -92,7 +102,7 @@ Item {
         color: Style.dockDark && Style.barIslandCards ? Style.alpha(Colors.surfaceContainerLowest, Style.barIslandCardOpacity)
             : Style.alpha(Colors.surfaceContainer, 0.85)
         rimScale: Style.dockDark && Style.barIslandCards ? 0 : 1
-        border.color: Style.dockDark && Style.barIslandCards ? Style.alpha(Style.islandBorder, Math.min(Style.islandBorder.a, 0.06))
+        border.color: Style.dots ? Style.paneBorder : Style.dockDark && Style.barIslandCards ? Style.alpha(Style.islandBorder, Math.min(Style.islandBorder.a, 0.06))
             : liquid ? Style.glassBorder : Style.islandBorder
     }
 

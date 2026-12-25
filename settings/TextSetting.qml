@@ -4,8 +4,11 @@ import qs.common
 // A one-line text setting (a folder, a font, a place): type, then Enter or
 // click elsewhere to keep it; Esc puts back what was there.
 // TextSetting { value: ...; placeholder: "..."; onCommitted: text => ... }
+// Style.panelCalm: the field in the scale's grey fills.
 Item {
     id: root
+
+    readonly property bool calm: Style.panelCalm
 
     property string value: ""
     property string placeholder: ""
@@ -29,7 +32,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: height / 2
-        color: Style.alpha(Colors.textOnSurface, input.activeFocus ? 0.12 : 0.08)
+        color: Style.alpha(Colors.textOnSurface, root.calm ? (input.activeFocus ? Style.fillHover : Style.fillRest) : input.activeFocus ? 0.12 : 0.08)
         border.width: input.activeFocus ? 2 : 0
         border.color: Colors.primary
     }

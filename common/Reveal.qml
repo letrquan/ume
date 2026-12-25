@@ -10,6 +10,9 @@ Item {
     id: root
 
     property bool shown: true
+    // Off: comes and goes at once (something around it moves instead, e.g.
+    // a live activity's drop pulling out of the island, bar/IslandDrop.qml).
+    property bool animated: true
     default property alias content: holder.content
     readonly property Item child: holder.items.length > 0 ? holder.items[0] : null
 
@@ -17,6 +20,7 @@ Item {
     // when the child changes size while shown).
     property real reveal: shown ? 1 : 0
     Behavior on reveal {
+        enabled: root.animated
         NumberAnimation { duration: Motion.reveal; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.gentle }
     }
 
@@ -26,6 +30,7 @@ Item {
     clip: true
 
     Behavior on implicitWidth {
+        enabled: root.animated
         NumberAnimation { duration: Motion.reveal; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.gentle }
     }
 

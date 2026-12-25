@@ -33,7 +33,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "mine-clipboard"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: ClipboardState.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (ClipboardState.open && !view.deferKeys) || view.keepKeys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // While open the whole screen takes clicks (outside = close); while
     // shrinking back, clicks already go to your windows.
