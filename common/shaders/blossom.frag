@@ -16,14 +16,16 @@ const float TWO_PI = 6.28318530718;
 const float STAMEN_STEP = TWO_PI / 15.0;
 
 // Unit directions of the five petals (a = -PI/2 + i * 2*PI/5): avoids 10
-// trig calls per pixel.
-const vec2 PETALS[5] = vec2[5](
-    vec2( 0.0,         -1.0),
-    vec2( 0.951056516, -0.309016994),
-    vec2( 0.587785252,  0.809016994),
-    vec2(-0.587785252,  0.809016994),
-    vec2(-0.951056516, -0.309016994)
-);
+// trig calls per pixel. Branches, not a const array: on NVIDIA Qt runs on
+// OpenGL ES and takes the GLSL 100 es version, which has no array constants
+// (Mesa runs it on desktop OpenGL).
+vec2 petal(int i) {
+    if (i == 0) return vec2( 0.0,         -1.0);
+    if (i == 1) return vec2( 0.951056516, -0.309016994);
+    if (i == 2) return vec2( 0.587785252,  0.809016994);
+    if (i == 3) return vec2(-0.587785252,  0.809016994);
+    return vec2(-0.951056516, -0.309016994);
+}
 
 float flower(vec2 d, float R) {
     float lenD = length(d);
@@ -39,7 +41,7 @@ float flower(vec2 d, float R) {
     float invP2 = 1.0 / (0.39 * R * 0.39 * R);
     float bSq = 81.0, b2Sq = 81.0;
     for (int i = 0; i < 5; i++) {
-        vec2 u = d - D * PETALS[i];
+        vec2 u = d - D * petal(i);
         float qSq = dot(u, u) * invP2;
         if (qSq < bSq) {
             b2Sq = bSq;

@@ -15,12 +15,22 @@ layout(std140, binding = 0) uniform buf {
 layout(binding = 1) uniform sampler2D source;
 
 // 12 taps on a disk (golden angle spiral), radius 0..1.
-const vec2 taps[12] = vec2[12](
-    vec2( 0.2887,  0.0000), vec2(-0.3027,  0.2773), vec2( 0.0479, -0.5755),
-    vec2( 0.4296,  0.4977), vec2(-0.7270, -0.1351), vec2( 0.6668, -0.4386),
-    vec2(-0.2234,  0.8317), vec2(-0.4600, -0.7801), vec2( 0.9119,  0.2265),
-    vec2(-0.9013,  0.4026), vec2( 0.3436, -0.9384), vec2( 0.3570,  0.9339)
-);
+// Branches, not a const array: on NVIDIA Qt runs on OpenGL ES and takes the
+// GLSL 100 es version, which has no array constants.
+vec2 tap(int i) {
+    if (i == 0) return vec2(0.2887, 0.0000);
+    if (i == 1) return vec2(-0.3027, 0.2773);
+    if (i == 2) return vec2(0.0479, -0.5755);
+    if (i == 3) return vec2(0.4296, 0.4977);
+    if (i == 4) return vec2(-0.7270, -0.1351);
+    if (i == 5) return vec2(0.6668, -0.4386);
+    if (i == 6) return vec2(-0.2234, 0.8317);
+    if (i == 7) return vec2(-0.4600, -0.7801);
+    if (i == 8) return vec2(0.9119, 0.2265);
+    if (i == 9) return vec2(-0.9013, 0.4026);
+    if (i == 10) return vec2(0.3436, -0.9384);
+    return vec2(0.3570, 0.9339);
+}
 
 void main() {
     float y = qt_TexCoord0.y * itemSize.y;
@@ -34,7 +44,7 @@ void main() {
         vec2 px = r / itemSize;
         vec4 sum = c;
         for (int i = 0; i < 12; i++)
-            sum += texture(source, qt_TexCoord0 + taps[i] * px);
+            sum += texture(source, qt_TexCoord0 + tap(i) * px);
         c = sum / 13.0;
     }
     fragColor = c * (keep * qt_Opacity);
